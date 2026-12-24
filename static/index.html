@@ -1,0 +1,2707 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>人脸标注工具</title>
+<style>
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #1e1e1e; color: #ddd;
+  font: 13px/1.4 system-ui, sans-serif; overflow: hidden; }
+body { display: flex; flex-direction: column; }
+#topbar { display: flex; align-items: center; gap: 6px; padding: 6px 8px;
+  background: #252525; border-bottom: 1px solid #333; flex-wrap: wrap;
+  font-size: 12px; }
+#dataset-select { padding: 4px 6px; background: #2a2a2a; border: 1px solid #444;
+  color: #ddd; border-radius: 3px; min-width: 150px; }
+#json-select { padding: 4px 6px; background: #2a2a2a; border: 1px solid #444;
+  color: #ddd; border-radius: 3px; width: auto;
+  field-sizing: content; min-width: 120px; max-width: 460px; }
+#json-select:disabled { opacity: 0.75; }
+.json-wrap { position: relative; display: inline-flex; align-items: center; gap: 2px; }
+.dropdown-list { display: none; position: absolute; top: 100%; left: 0;
+  margin-top: 2px; min-width: 100%; max-height: 260px; overflow-y: auto;
+  background: #252525; border: 1px solid #555; border-radius: 4px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.55); z-index: 50; }
+.dropdown-list.show { display: block; }
+.dropdown-list .dd-item { padding: 4px 8px; font-size: 12px; color: #ddd;
+  cursor: pointer; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; }
+.dropdown-list .dd-item:hover, .dropdown-list .dd-item.active {
+  background: #0a84ff; color: #fff; }
+.dropdown-list .dd-item .dd-sub { display: block; color: #999; font-size: 10px; }
+.dropdown-list .dd-item:hover .dd-sub,
+.dropdown-list .dd-item.active .dd-sub { color: #dbe9ff; }
+#json-dropdown { padding: 2px 6px; background: #2d2d2d; border: 1px solid #444;
+  color: #ddd; cursor: pointer; border-radius: 3px; }
+#split-btns { display: flex; gap: 4px; }
+#split-btns button { padding: 4px 10px; background: #2d2d2d;
+  border: 1px solid #444; color: #ddd; cursor: pointer; border-radius: 3px; }
+#split-btns button:hover { background: #3a3a3a; }
+#split-btns button.active { background: #0a84ff; border-color: #0a84ff;
+  color: #fff; }
+#manual-bar { display: flex; align-items: center; gap: 4px; flex: 1 1 100%;
+  min-width: 0; margin-top: 2px; }
+#topbar input { padding: 4px 6px; background: #2a2a2a; border: 1px solid #444;
+  color: #ddd; border-radius: 3px; }
+#ann-path, #images-path { flex: 1; min-width: 140px; }
+#topbar button { padding: 4px 8px; background: #2d2d2d; border: 1px solid #444;
+  color: #ddd; cursor: pointer; border-radius: 3px; }
+#topbar button:hover { background: #3a3a3a; }
+#dataset-info { color: #999; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; max-width: 45%; }
+#save-msg { color: #34c759; font-size: 12px; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+#full-infer:disabled { opacity: 0.5; cursor: not-allowed; }
+#infer-status { color: #8ec5ff; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; max-width: 300px; }
+#app { display: flex; flex: 1; min-height: 0; }
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+  display: flex; align-items: center; justify-content: center; z-index: 100; }
+.modal-box { width: 560px; max-width: 92%; height: 480px; max-height: 85%;
+  background: #252525; border: 1px solid #444; border-radius: 6px;
+  display: flex; flex-direction: column; }
+.modal-head { padding: 8px 10px; border-bottom: 1px solid #333;
+  font-weight: bold; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; }
+#browse-list { flex: 1; overflow-y: auto; padding: 4px 0; }
+#browse-list div { padding: 4px 12px; cursor: pointer; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+#browse-list div:hover { background: #333; }
+#browse-list .dir { color: #6cb6ff; }
+.modal-foot { display: flex; gap: 6px; padding: 8px;
+  border-top: 1px solid #333; }
+.modal-foot button { padding: 5px 10px; background: #2d2d2d; border: 1px solid #444;
+  color: #ddd; cursor: pointer; border-radius: 3px; }
+.modal-foot button:hover { background: #3a3a3a; }
+#filters { padding: 0 8px 4px; display: flex; flex-wrap: wrap; gap: 3px 7px;
+  font-size: 12px; color: #bbb; align-items: center; }
+#filters label { display: flex; align-items: center; gap: 2px; cursor: pointer;
+  white-space: nowrap; }
+#filters input { width: 13px; height: 13px; margin: 0; padding: 0; }
+#filter-bar { display: flex; align-items: center; justify-content: space-between;
+  gap: 4px; padding: 0 8px 5px; border-bottom: 1px solid #333;
+  font-size: 11px; color: #888; }
+#filter-bar select { background: #2a2a2a; border: 1px solid #444; color: #ddd;
+  border-radius: 3px; font-size: 11px; padding: 1px 2px; }
+#filter-clear { background: #2d2d2d; border: 1px solid #444; color: #aaa;
+  cursor: pointer; border-radius: 3px; font-size: 11px; padding: 1px 5px; }
+#filter-clear:hover { background: #3a3a3a; }
+.fname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tag { display: inline-block; margin-left: 3px; padding: 0 3px;
+  border-radius: 2px; font-size: 10px; line-height: 14px; vertical-align: middle; }
+.tag-oob { background: #5a2a2a; color: #ff9f9f; }
+.tag-light { background: #5a4a1a; color: #ffd60a; }
+.tag-backlight { background: #203a5a; color: #8ec5ff; }
+.tag-angle { background: #3a2a5a; color: #c99bff; }
+.tag-incomplete { background: #5a1a3a; color: #ff9fd0; }
+.tag-corrected { background: #1f3a5a; color: #8ec5ff; }
+#view-options { padding: 0 8px 4px; display: flex; flex-wrap: wrap;
+  gap: 3px 7px; font-size: 12px; color: #bbb; align-items: center; }
+#view-options label { display: flex; align-items: center; gap: 2px;
+  cursor: pointer; white-space: nowrap; }
+#view-options input { width: 13px; height: 13px; margin: 0; padding: 0; }
+#size-filters { padding: 0 8px 5px; border-bottom: 1px solid #333; }
+#pd-filter { margin-top: 5px; padding-top: 4px; border-top: 1px dashed #3a3a3a; }
+#pd-head { display: flex; align-items: center; justify-content: space-between;
+  gap: 4px; font-size: 11px; color: #bbb; }
+#pd-head label { display: flex; align-items: center; gap: 3px; cursor: pointer;
+  white-space: nowrap; }
+#pd-head input[type=checkbox] { width: 13px; height: 13px; margin: 0;
+  padding: 0; }
+#pd-metric { background: #2a2a2a; border: 1px solid #444; color: #ddd;
+  border-radius: 3px; font-size: 11px; padding: 1px 2px; }
+#pd-valrow { display: flex; justify-content: space-between; align-items: center;
+  font-size: 11px; color: #999; margin-top: 3px; gap: 4px; }
+#pd-info { color: #777; font-size: 10px; cursor: pointer; white-space: nowrap; }
+#pd-info:hover { color: #6cb6ff; }
+#pd-refresh { background: #2d2d2d; border: 1px solid #444; color: #aaa;
+  cursor: pointer; border-radius: 3px; font-size: 10px; padding: 1px 5px; }
+#pd-refresh:hover { background: #3a3a3a; color: #ddd; }
+#pd-fill { background: #ff9f0a; }
+.size-row { display: flex; justify-content: space-between; align-items: center;
+  font-size: 11px; color: #999; margin-top: 3px; }
+.size-val { color: #6cb6ff; font-variant-numeric: tabular-nums; }
+.size-num-wrap { display: flex; align-items: center; gap: 2px;
+  color: #6cb6ff; font-size: 10px; white-space: nowrap; }
+#left .size-num-wrap input[type=number] { width: 44px; margin: 0;
+  padding: 1px 3px; font-size: 10px; text-align: right;
+  background: #2a2a2a; border: 1px solid #444; color: #6cb6ff;
+  border-radius: 2px; -moz-appearance: textfield; }
+#left .size-num-wrap input[type=number]::-webkit-inner-spin-button,
+#left .size-num-wrap input[type=number]::-webkit-outer-spin-button {
+  -webkit-appearance: none; margin: 0; }
+.range-wrap { position: relative; height: 18px; margin-top: 1px; }
+.range-track { position: absolute; left: 0; right: 0; top: 7px; height: 4px;
+  background: #444; border-radius: 2px; }
+.range-fill { position: absolute; top: 7px; height: 4px; background: #0a84ff;
+  border-radius: 2px; pointer-events: none; }
+#left .range-wrap input[type=range] { position: absolute; left: 0; top: 0;
+  width: 100%; height: 18px; margin: 0; padding: 0; background: none;
+  border: none; box-shadow: none; -webkit-appearance: none; appearance: none;
+  pointer-events: none; outline: none; }
+#left .range-wrap input[type=range]::-webkit-slider-runnable-track {
+  height: 4px; background: none; border: none; }
+#left .range-wrap input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none; pointer-events: auto; width: 12px; height: 12px;
+  margin-top: -4px; border-radius: 50%; background: #0a84ff;
+  border: 2px solid #fff; cursor: pointer; box-sizing: border-box; }
+#left .range-wrap input[type=range]::-moz-range-track {
+  height: 4px; background: none; border: none; }
+#left .range-wrap input[type=range]::-moz-range-thumb {
+  pointer-events: auto; width: 10px; height: 10px; border-radius: 50%;
+  background: #0a84ff; border: 2px solid #fff; cursor: pointer;
+  box-sizing: border-box; }
+#right #pred-to-ann, #right #all-pred-to-ann { width: 100%; padding: 6px;
+  font-size: 13px; }
+#right #pred-to-ann:disabled, #right #all-pred-to-ann:disabled {
+  opacity: 0.45; cursor: not-allowed; }
+#pred-panel { flex: 1; min-height: 0; display: flex; flex-direction: column;
+  border-top: 1px solid #333; }
+#pred-panel.collapsed { flex: 0 0 auto; }
+#pred-head { display: flex; justify-content: space-between; align-items: center;
+  padding: 4px 8px; cursor: pointer; font-size: 12px; color: #bbb;
+  background: #252525; user-select: none; flex-shrink: 0; }
+#pred-head:hover { background: #2d2d2d; }
+#pred-toggle { color: #888; }
+#unmatched-preds { flex: 1; min-height: 0; overflow-y: auto;
+  margin: 4px 6px 6px; border: 1px solid #333; border-radius: 3px; }
+#pred-panel.collapsed #unmatched-preds { display: none; }
+#unmatched-preds .up-row { padding: 2px 6px; cursor: pointer;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: #8ec5ff; font-size: 12px; }
+#unmatched-preds .up-row.matched { color: #60a5fa; }
+#unmatched-preds .up-row.unmatched { color: #ffb340; }
+#unmatched-preds .up-row:hover { background: #2a2a2a; }
+#unmatched-preds .up-row.sel { background: #0a84ff; color: #fff; }
+
+#left { width: 240px; min-width: 140px; flex-shrink: 0;
+  border-right: 1px solid #333; display: flex; flex-direction: column;
+  overflow-x: hidden; }
+.resizer { width: 4px; flex-shrink: 0; cursor: col-resize;
+  background: #2d2d2d; transition: background .1s; }
+.resizer:hover, .resizer.dragging { background: #0a84ff; }
+#left input { margin: 8px; padding: 5px 7px; background: #2a2a2a;
+  border: 1px solid #444; color: #ddd; border-radius: 3px; }
+#list { flex: 0 0 240px; height: 240px; overflow-y: auto;
+  position: relative; }
+#list .list-spacer { position: relative; width: 100%; }
+#list .list-row { position: absolute; left: 0; right: 0; height: 24px;
+  line-height: 24px; padding: 0 8px; cursor: pointer; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; box-sizing: border-box; }
+#list .list-row:hover { background: #2a2a2a; }
+#list .list-row.sel { background: #0a84ff; color: #fff; }
+#list .list-row.hasann { color: #34c759; }
+#list .list-row.unusable { color: #ff5f5f; text-decoration: line-through; }
+.usable-row { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.usable-row input { width: 14px; height: 14px; }
+main { flex: 1; position: relative; min-width: 0; }
+#cv { display: block; width: 100%; height: 100%; }
+#right { width: 240px; min-width: 140px; flex-shrink: 0;
+  border-left: 1px solid #333; padding: 8px;
+  display: flex; flex-direction: column; gap: 6px; }
+#right button { padding: 6px; background: #2d2d2d; border: 1px solid #444;
+  color: #ddd; cursor: pointer; border-radius: 3px; }
+#right button:hover { background: #3a3a3a; }
+#bottom-controls { display: flex; flex-direction: column; gap: 6px;
+  border-top: 1px solid #333; padding-top: 6px; flex-shrink: 0; }
+#bottom-controls button { width: auto; }
+#bottom-controls .nav-row, #bottom-controls .zoom-row { display: flex; gap: 4px; }
+#bottom-controls .nav-row button, #bottom-controls .zoom-row button {
+  flex: 1; padding: 6px 2px; white-space: nowrap; }
+#right button.active { background: #0a84ff; border-color: #0a84ff;
+  color: #fff; }
+#gt-panel { flex: 1; min-height: 0; display: flex; flex-direction: column;
+  border-top: 1px solid #333; }
+#gt-panel.collapsed { flex: 0 0 auto; }
+#gt-head { display: flex; justify-content: space-between; align-items: center;
+  padding: 4px 8px; cursor: pointer; font-size: 12px; color: #bbb;
+  background: #252525; user-select: none; flex-shrink: 0; }
+#gt-head:hover { background: #2d2d2d; }
+#gt-toggle { color: #888; }
+#anns { flex: 1; min-height: 0; overflow-y: auto; border: 1px solid #333;
+  border-radius: 3px; margin: 4px 6px 6px; }
+#gt-panel.collapsed #anns { display: none; }
+#anns div { padding: 4px 6px; cursor: pointer; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+#anns div:hover { background: #2a2a2a; }
+#anns div.sel { background: #0a84ff; color: #fff; }
+#status { white-space: pre-wrap; color: #e6e6e6; font-size: 14px;
+  line-height: 1.55; background: #262626; border: 1px solid #3a3a3a;
+  border-radius: 4px; padding: 8px 9px; max-height: 55vh; overflow-y: auto;
+  font-variant-numeric: tabular-nums; }
+.zoom-row { display: flex; gap: 4px; }
+.zoom-row button { flex: 1; }
+.hint { color: #777; font-size: 12px; white-space: pre-wrap; }
+#kp-panel { border: 1px solid #333; border-radius: 3px; padding: 6px;
+  font-size: 12px; flex-shrink: 0; margin: 4px 6px; }
+.kp-head { color: #bbb; margin-bottom: 4px; }
+.kp-row { display: flex; align-items: center; gap: 4px; margin-bottom: 3px;
+  padding: 2px 3px; border-radius: 3px; cursor: pointer; }
+.kp-row:hover { background: #2d2d2d; }
+.kp-row.sel { background: rgba(10, 132, 255, 0.25);
+  outline: 1px solid #0a84ff; }
+.kp-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+#kp-panel .kp-row input[type=number] { width: 58px; margin: 0; padding: 2px 4px;
+  background: #2a2a2a; border: 1px solid #444; color: #ddd; border-radius: 2px; }
+#kp-panel .kp-row input[type=checkbox] { width: 14px; height: 14px; margin: 0; }
+#kp-center { width: 100%; padding: 4px; background: #2d2d2d;
+  border: 1px solid #444; color: #ddd; cursor: pointer; border-radius: 3px; }
+#kp-center:hover { background: #3a3a3a; }
+.help-box { width: 560px; height: auto; max-height: 82%; }
+.help-box .modal-head { display: flex; justify-content: space-between;
+  align-items: center; }
+#help-close { padding: 2px 8px; background: #2d2d2d; border: 1px solid #444;
+  color: #ddd; cursor: pointer; border-radius: 3px; font-size: 12px; }
+#help-close:hover { background: #3a3a3a; }
+#help-body { flex: 1; overflow-y: auto; padding: 10px 14px; font-size: 13px;
+  line-height: 1.75; color: #ccc; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div id="topbar">
+  <span>数据集:</span>
+  <select id="dataset-select"></select>
+  <span>划分:</span>
+  <span id="split-btns"></span>
+  <span id="dataset-info"></span>
+  <button id="full-infer" title="对当前数据集/划分的全部图像运行 SCRFD 推理并写入缓存（已缓存的图片自动跳过）">全量推理</button>
+  <span id="infer-status"></span>
+  <div id="manual-bar">
+    <span>JSON:</span>
+    <span class="json-wrap">
+      <input id="json-select" list="json-options" autocomplete="off" title="选择或直接编辑当前数据集/划分使用的 COCO JSON 文件">
+      <datalist id="json-options"></datalist>
+      <button id="json-dropdown" type="button" title="展开 JSON 候选列表">▾</button>
+      <div class="dropdown-list" id="json-menu"></div>
+    </span>
+    <span>图像目录:</span>
+    <span class="json-wrap">
+      <input id="images-path" list="images-options" autocomplete="off" placeholder="图像文件夹路径（可直接编辑 / 输入 / 浏览）">
+      <datalist id="images-options"></datalist>
+      <button id="images-dropdown" type="button" title="展开图像目录候选列表">▾</button>
+      <div class="dropdown-list" id="images-menu"></div>
+    </span>
+    <button id="images-browse">浏览…</button>
+    <button id="open-btn">打开</button>
+    <span id="save-msg"></span>
+  </div>
+</div>
+<datalist id="ann-options"></datalist>
+<div id="app">
+  <aside id="left">
+    <input id="search" placeholder="搜索文件名">
+    <div id="filters">
+      <label title="bbox 或有效关键点超出图像边界"><input type="checkbox" class="flag-filter" data-flag="oob"> 越界</label>
+      <label title="人脸过亮/过曝"><input type="checkbox" class="flag-filter" data-flag="strong_light"> 强光</label>
+      <label title="背景明显亮于人脸"><input type="checkbox" class="flag-filter" data-flag="strong_backlight"> 强背光</label>
+      <label title="5 点估算的偏转角度大"><input type="checkbox" class="flag-filter" data-flag="large_angle"> 大角度</label>
+      <label title="模型检测到的人脸多于已有标注（存在未标注人脸）"><input type="checkbox" class="flag-filter" data-flag="incomplete"> 标注不全</label>
+      <label title="显示被标记为不可用（usable=false）的图像"><input type="checkbox" class="flag-filter" data-flag="unusable"> 不可用</label>
+      <label title="显示在标注工具中修改过 GT 的图像"><input type="checkbox" class="flag-filter" data-flag="corrected"> 已修正</label>
+    </div>
+    <div id="view-options">
+      <label title="显示当前 COCO 标注框"><input type="checkbox" id="show-gt" checked> COCO 框</label>
+      <label title="显示当前 COCO 标注关键点"><input type="checkbox" id="show-gt-pts" checked> COCO 点</label>
+      <label title="显示模型预测框（打开图像时自动预测）"><input type="checkbox" id="show-pred" checked> 预测框</label>
+      <label title="显示模型预测关键点"><input type="checkbox" id="show-pred-pts" checked> 预测点</label>
+    </div>
+    <div id="size-filters">
+      <div class="size-row">
+        <span title="按 bbox 面积占整张图像面积的百分比筛选（%）：存在至少一个框的面积占比同时落在范围内即匹配">面积占比</span>
+        <span class="size-num-wrap">
+          <input type="number" id="a-min-num" min="0" max="100" step="0.001" value="0" title="最小面积占比 %"> %
+          – <input type="number" id="a-max-num" min="0" max="100" step="0.001" value="100" title="最大面积占比 %"> %
+        </span>
+      </div>
+      <div class="range-wrap" id="a-wrap">
+        <div class="range-track"></div>
+        <div class="range-fill" id="a-fill"></div>
+        <input type="range" id="a-min" min="0" max="100" value="0" step="0.001" title="最小面积占比 %">
+        <input type="range" id="a-max" min="0" max="100" value="100" step="0.001" title="最大面积占比 %">
+      </div>
+      <div id="pd-filter">
+        <div id="pd-head">
+          <label title="按预测框与 GT 框的差异筛选图像（仅对已预推理并检测到预测框的图片有效）">
+            <input type="checkbox" id="pd-enable"> 预测-GT差异
+          </label>
+          <select id="pd-metric" title="差异指标">
+            <option value="iou">IoU</option>
+            <option value="coord">坐标差 (px)</option>
+            <option value="size">宽高差 (px)</option>
+          </select>
+        </div>
+        <div id="pd-valrow">
+          <span class="size-val" id="pd-val">IoU 0.00–1.00</span>
+          <span style="display:flex;align-items:center;gap:4px">
+            <span id="pd-info" title="当前已对比 GT 的图片数"></span>
+            <button id="pd-refresh" title="按最新 GT 和已预推理结果重新计算/刷新预测-GT差异">刷新</button>
+          </span>
+        </div>
+        <div class="range-wrap" id="pd-wrap">
+          <div class="range-track"></div>
+          <div class="range-fill" id="pd-fill"></div>
+          <input type="range" id="pd-min" min="0" max="1" step="0.01" value="0" title="最小差异">
+          <input type="range" id="pd-max" min="0" max="1" step="0.01" value="1" title="最大差异">
+        </div>
+      </div>
+    </div>
+    <div id="filter-bar">
+      <span id="filter-info"></span>
+      <span>匹配:<select id="filter-mode"><option value="any">任一</option><option value="all">全部</option><option value="none">排除</option></select></span>
+      <button id="filter-clear" title="清空筛选">清空</button>
+    </div>
+    <div id="list"></div>
+    <div id="gt-panel">
+      <div id="gt-head" title="点击折叠 / 展开 COCO 标注列表">
+        <span id="gt-title">COCO 标注</span>
+        <span id="gt-toggle">▾</span>
+      </div>
+      <div id="anns"></div>
+    </div>
+    <div id="pred-panel">
+      <div id="pred-head" title="点击折叠 / 展开预测框列表">
+        <span id="pred-title">预测框</span>
+        <span id="pred-toggle">▾</span>
+      </div>
+      <div id="unmatched-preds"></div>
+    </div>
+    <div id="kp-panel" style="display:none">
+      <div class="kp-head">关键点 <span id="kp-for"></span></div>
+      <div id="kp-rows"></div>
+      <button id="kp-center">5 点重置到框中心</button>
+    </div>
+  </aside>
+  <div id="left-resizer" class="resizer" title="拖动调整左侧面板宽度"></div>
+  <main><canvas id="cv"></canvas></main>
+  <div id="right-resizer" class="resizer" title="拖动调整右侧面板宽度"></div>
+  <aside id="right">
+    <div id="status"></div>
+    <button id="add">新增标注 (N)</button>
+    <button id="del">删除选中的标注 (Del)</button>
+    <button id="pred-to-ann" disabled title="预测框转标注（快捷键 Q）：仅替换/新增 bbox，保留原有关键点；选中预测框时替换/新增；未选中预测框时追加全部未匹配预测">预测转标注 (Q)</button>
+    <button id="pred-to-ann-kp" disabled title="预测框转标注（快捷键 E）：同时替换框和 5 个关键点；选中预测框时替换/新增；未选中预测框时追加全部未匹配预测">预测转标注含点 (E)</button>
+    <button id="all-pred-to-ann" disabled title="把当前图所有预测框转为标注（快捷键 W）：与 GT 匹配的只替换 bbox（保留关键点），未匹配的新增；自动缓存并切换到下一张">全部预测转标注并下一张 (W)</button>
+    <button id="all-pred-to-ann-kp" disabled title="把当前图所有预测框转为标注（快捷键 R）：与 GT 匹配的同时替换 bbox 和关键点，未匹配的新增；自动缓存并切换到下一张">全部预测转标注含点并下一张 (R)</button>
+    <button id="help-btn" title="查看操作说明和快捷键 (H)">帮助 / 快捷键 (H)</button>
+    <div id="bottom-controls">
+      <div class="nav-row">
+        <button id="prev" title="上一张 (A)">上一张</button>
+        <button id="next" title="下一张 (D)">下一张</button>
+        <button id="save" title="保存 COCO (S)">保存</button>
+      </div>
+      <label class="usable-row">
+        <input type="checkbox" id="usable" checked> 该图像可用 (U)
+      </label>
+      <div class="zoom-row">
+        <button id="zoom-in">放大 +</button>
+        <button id="zoom-out">缩小 -</button>
+        <button id="zoom-fit">适应 (0)</button>
+      </div>
+    </div>
+  </aside>
+</div>
+<div id="browser" class="modal" style="display:none">
+  <div class="modal-box">
+    <div class="modal-head">目录: <span id="browse-path"></span></div>
+    <div id="browse-list"></div>
+    <div class="modal-foot">
+      <button id="browse-up">上一级</button>
+      <button id="browse-select">选择当前文件夹</button>
+      <button id="browse-cancel">取消</button>
+    </div>
+  </div>
+</div>
+<div id="help-modal" class="modal" style="display:none">
+  <div class="modal-box help-box">
+    <div class="modal-head">
+      <span>使用帮助 / 快捷键</span>
+      <button id="help-close" title="关闭 (Esc / H)">关闭</button>
+    </div>
+    <div id="help-body">【画布操作】
+点击框选中 · 拖动框移动
+Alt/Shift 拖动框 = 只移框不动点
+选中后拖 8 个方块缩放框
+拖动彩色点修改关键点
+滚轮缩放 · 右键拖动平移 · 0 适应
+A / ← 上一张 · D / → 下一张
+
+【标注编辑】
+N 进入画框模式后拖拽新增标注
+选中标注后可在右侧修改关键点坐标 / 有效
+点击选中关键点后按 Del 可隐藏该点
+Del / Backspace 删除选中的标注
+U 切换图像可用（自动缓存）· 红色删除线 = 不可用
+绿色文件名 = 已有标注
+
+【预测与转换】
+Q 预测框转标注（仅替换框，保留原关键点；选中预测 = 替换 / 新增；未选 = 追加全部未匹配）
+E 预测框转标注含关键点（替换框 + 5 个关键点；选中预测 = 替换 / 新增；未选 = 追加全部未匹配）
+只有 1 个预测框时直接按 Q/E：转标注 → 缓存 → 下一张
+W 全部预测转标注并下一张（匹配 GT 只替换 bbox、保留关键点；未匹配新增）
+R 全部预测转标注含关键点并下一张（匹配 GT 替换 bbox 和关键点；未匹配新增）
+右侧「预测框」列表显示所有预测，橙色为未标注、蓝色为已匹配 GT
+点击预测列表或画布预测框可选中预测
+
+【保存与筛选】
+S 或「保存」按钮：把缓存修改一次性写入 COCO JSON
+Q / W / U 等自动保存只写缓存，按 S 或切换 / 关闭时才写入 JSON
+预测-GT差异：勾选后可用双端滑块按 IoU / 坐标差 / 宽高差筛选
+「刷新」按最新 GT 和预推理结果更新指标
+已修正：修改过 GT 并保存的图片自动标记，可勾选筛选
+H 打开 / 关闭本帮助 · Esc 关闭</div>
+  </div>
+</div>
+<script>
+const KP = ['#ff3b30', '#ff9500', '#ffd60a', '#0a84ff', '#ff2d95'];
+let images = [], idx = 0, img = null;
+let objects = [], sel = -1, selKp = -1;
+let scale = 1, ox = 0, oy = 0;
+let zoom = 1, panX = 0, panY = 0;
+let fitScale = 1, fitOx = 0, fitOy = 0;
+let drag = null, addMode = false;
+let dataVersion = 0;
+const FLAG_ORDER = ['oob', 'strong_light', 'strong_backlight', 'large_angle', 'incomplete'];
+const FLAG_LABEL = {oob: '越界', strong_light: '强光',
+  strong_backlight: '强背光', large_angle: '大角度', incomplete: '标注不全',
+  unusable: '不可用', corrected: '已修正'};
+const FLAG_CLASS = {oob: 'tag-oob', strong_light: 'tag-light',
+  strong_backlight: 'tag-backlight', large_angle: 'tag-angle', incomplete: 'tag-incomplete'};
+let visibleCache = [];
+let visibleVersion = 0;
+let predictions = [];
+let predLoading = false;
+let predError = '';
+let predSeq = 0;
+let predSel = -1;
+let predBusy = false;   // 单预测框自动保存/切换期间避免重复按 Q 连跳
+let pendingSaves = 0;   // 已缓存但尚未写入 COCO JSON 的图片张数
+const PD_METRICS = {
+  iou: {idx: 0, min: 0, max: 1, step: 0.01},
+  coord: {idx: 1, min: 0, max: 2000, step: 1},
+  size: {idx: 2, min: 0, max: 2000, step: 1},
+};
+let pdMetrics = null;   // 预测-GT 指标缓存 Map<name, [iou, coord_px, size_px]>
+let pdLoadSeq = 0;
+let pdRaf = null;
+let listScrollRaf = null;
+let searchTimer = null;
+let drawRaf = null;
+let sizeFilterRaf = null;
+const sizeLimits = {w: 1, h: 1, a: 100};
+const AREA_MAX = 100;   // 面积占比上限 100%
+const LIST_ROW_H = 24;
+const PRELOAD_RANGE = 3;  // 预加载当前图前后各 3 张
+const preloadedImages = new Map();
+const annCache = new Map();
+const predCache = new Map();      // 前端预测结果缓存（key: name@dataVersion）
+const predInflight = new Map();   // 正在请求的预测 Promise
+
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+
+async function api(url, opts) {
+  const r = await fetch(url, opts);
+  return r.json();
+}
+
+async function loadList() {
+  images = await api('/api/list');
+  initSizeRangeLimits();
+  recomputeVisible();
+  renderList(true);
+}
+
+function fmtRangeVal(prefix, v) {
+  return prefix === 'a' ? String(Number(v.toFixed(3))) : String(v);
+}
+function syncRangePair(prefix) {
+  const lo = document.getElementById(prefix + '-min');
+  const hi = document.getElementById(prefix + '-max');
+  const max = Math.max(1, +lo.max || 1);
+  const a = +lo.value, b = +hi.value;
+  const suffix = prefix === 'a' ? '%' : '';
+  const valEl = document.getElementById(prefix + '-val');
+  if (valEl) {
+    valEl.textContent = fmtRangeVal(prefix, a) + suffix + '–' +
+                        fmtRangeVal(prefix, b) + suffix;
+  }
+  if (prefix === 'a') {
+    const loNum = document.getElementById('a-min-num');
+    const hiNum = document.getElementById('a-max-num');
+    if (loNum) loNum.value = fmtRangeVal('a', a);
+    if (hiNum) hiNum.value = fmtRangeVal('a', b);
+  }
+  const fill = document.getElementById(prefix + '-fill');
+  const left = Math.max(0, Math.min(100, (a / max) * 100));
+  const right = Math.max(0, Math.min(100, (b / max) * 100));
+  fill.style.left = left + '%';
+  fill.style.width = Math.max(0, right - left) + '%';
+}
+function resetSizeFilters() {
+  ['a'].forEach(p => {
+    const lo = document.getElementById(p + '-min');
+    const hi = document.getElementById(p + '-max');
+    lo.value = 0;
+    hi.value = +hi.max || 1;
+    syncRangePair(p);
+  });
+}
+function initSizeRangeLimits() {
+  ['a-min', 'a-max'].forEach(id => {
+    const el = document.getElementById(id);
+    el.min = 0; el.max = AREA_MAX; el.step = 0.001;
+  });
+  resetSizeFilters();
+}
+function sizeFilterState() {
+  const aMin = +document.getElementById('a-min').value;
+  const aMax = +document.getElementById('a-max').value;
+  const active = aMin > 0 || aMax < AREA_MAX;
+  return {active, aMin, aMax};
+}
+function bboxMatchesSize(im, sf) {
+  const bs = im.boxes;
+  if (!bs || !bs.length) return false;
+  const imgArea = Math.max(1, (im.width || 1) * (im.height || 1));
+  for (let j = 0; j < bs.length; j++) {
+    const w = bs[j][0], h = bs[j][1];
+    const pct = (w * h) / imgArea * 100;
+    if (pct >= sf.aMin - 1e-6 && pct <= sf.aMax + 1e-6) return true;
+  }
+  return false;
+}
+function computeBboxDiffMetrics(gts, preds) {
+  // 与后端 _bbox_diff_metrics 一致：每个 GT 取 IoU 最高预测框，
+  // 整图取最差 GT 的 IoU / 最大坐标差 / 最大宽高差
+  if (!gts.length) return null;
+  if (!preds.length) return [0, 0, 0];
+  let iouMin = 1, coordMax = 0, sizeMax = 0;
+  for (const g of gts) {
+    const gx1 = g[0], gy1 = g[1], gx2 = g[2], gy2 = g[3];
+    const gw = Math.max(0, gx2 - gx1), gh = Math.max(0, gy2 - gy1);
+    const areaG = gw * gh;
+    let bestIoU = -1, bestP = null;
+    for (const pr of preds) {
+      const px1 = pr[0], py1 = pr[1], px2 = pr[2], py2 = pr[3];
+      const ix1 = Math.max(gx1, px1), iy1 = Math.max(gy1, py1);
+      const ix2 = Math.min(gx2, px2), iy2 = Math.min(gy2, py2);
+      const inter = Math.max(0, ix2 - ix1) * Math.max(0, iy2 - iy1);
+      let iou = 0;
+      if (inter > 0) {
+        const areaP = Math.max(0, px2 - px1) * Math.max(0, py2 - py1);
+        iou = inter / (areaG + areaP - inter + 1e-6);
+      }
+      if (iou > bestIoU) { bestIoU = iou; bestP = pr; }
+    }
+    if (bestIoU < 0) bestIoU = 0;
+    if (bestIoU < iouMin) iouMin = bestIoU;
+    if (bestP) {
+      const px1 = bestP[0], py1 = bestP[1], px2 = bestP[2], py2 = bestP[3];
+      const coord = Math.max(Math.abs(gx1 - px1), Math.abs(gy1 - py1),
+                             Math.abs(gx2 - px2), Math.abs(gy2 - py2));
+      if (coord > coordMax) coordMax = coord;
+      const sdiff = Math.max(Math.abs(gw - (px2 - px1)),
+                             Math.abs(gh - (py2 - py1)));
+      if (sdiff > sizeMax) sizeMax = sdiff;
+    }
+  }
+  const rd = (v, n) => Math.round(v * Math.pow(10, n)) / Math.pow(10, n);
+  return [rd(iouMin, 4), rd(coordMax, 2), rd(sizeMax, 2)];
+}
+function pdFilterState() {
+  const active = document.getElementById('pd-enable').checked;
+  const metric = document.getElementById('pd-metric').value;
+  const lo = +document.getElementById('pd-min').value;
+  const hi = +document.getElementById('pd-max').value;
+  return {active, metric, lo, hi};
+}
+function pdMetricCfg(metric) {
+  return PD_METRICS[metric] || PD_METRICS.iou;
+}
+function fmtPdLabel(metric, lo, hi) {
+  if (metric === 'iou') {
+    return 'IoU ' + lo.toFixed(2) + '–' + hi.toFixed(2);
+  }
+  const name = metric === 'coord' ? '坐标差 ' : '宽高差 ';
+  return name + Math.round(lo) + '–' + Math.round(hi) + ' px';
+}
+function syncPdControl() {
+  const metric = document.getElementById('pd-metric').value;
+  const cfg = pdMetricCfg(metric);
+  const loEl = document.getElementById('pd-min');
+  const hiEl = document.getElementById('pd-max');
+  for (const el of [loEl, hiEl]) {
+    el.min = cfg.min; el.max = cfg.max; el.step = cfg.step;
+  }
+  let lo = +loEl.value, hi = +hiEl.value;
+  if (!(lo >= cfg.min && lo <= cfg.max)) lo = cfg.min;
+  if (!(hi >= cfg.min && hi <= cfg.max)) hi = cfg.max;
+  if (lo > hi) { const t = lo; lo = hi; hi = t; }
+  loEl.value = lo; hiEl.value = hi;
+  document.getElementById('pd-val').textContent = fmtPdLabel(metric, lo, hi);
+  const span = cfg.max - cfg.min;
+  const pctL = span > 0 ? Math.max(0, Math.min(100, (lo - cfg.min) / span * 100)) : 0;
+  const pctR = span > 0 ? Math.max(0, Math.min(100, (hi - cfg.min) / span * 100)) : 100;
+  const fill = document.getElementById('pd-fill');
+  fill.style.left = pctL + '%';
+  fill.style.width = Math.max(0, pctR - pctL) + '%';
+}
+async function ensurePdMetrics(force) {
+  if (pdMetrics && !force) return pdMetrics;
+  const seq = ++pdLoadSeq;
+  const info = document.getElementById('pd-info');
+  info.textContent = '加载中…';
+  try {
+    const r = await api('/api/pred_gt_metrics');
+    if (seq !== pdLoadSeq) return pdMetrics;
+    if (!r || r.error) throw new Error((r && r.error) || '加载失败');
+    const m = new Map();
+    const ms = r.metrics || {};
+    for (const name in ms) m.set(name, ms[name]);
+    pdMetrics = m;
+    info.textContent = '已对比 ' + m.size + '/' +
+      (r.total != null ? r.total : images.length) + ' 张';
+  } catch (e) {
+    if (seq === pdLoadSeq) {
+      if (!pdMetrics) pdMetrics = new Map();
+      info.textContent = '加载失败';
+    }
+  }
+  if (seq !== pdLoadSeq) return pdMetrics;
+  return pdMetrics;
+}
+function applyPdFilterChange() {
+  recomputeVisible();
+  renderList(true);
+  if (visibleCache.length && !visibleCache.includes(idx)) {
+    loadImage(visibleCache[0]);
+  } else {
+    updateStatus();
+    setTimeout(preloadAround, 100);
+  }
+}
+async function onPdFilterChanged(refetch) {
+  const pd = pdFilterState();
+  if (pd.active) await ensurePdMetrics(refetch === true);
+  applyPdFilterChange();
+}
+async function refreshPdMetrics(opts) {
+  try {
+    const q = (opts && opts.retryMissing) ? '?retry_missing=1' : '';
+    await api('/api/refresh_verification' + q);
+  } catch (e) {}
+  await ensurePdMetrics(true);
+  if (pdFilterState().active) applyPdFilterChange();
+}
+// ---------------- 当前数据集全量推理 ----------------
+let inferTimer = null;
+let inferLastStatus = 'idle';
+function updateInferUi(job) {
+  const btn = document.getElementById('full-infer');
+  const st = document.getElementById('infer-status');
+  if (!btn || !st) return;
+  if (job && job.running) {
+    btn.disabled = true;
+    btn.textContent = '推理中…';
+    let txt = '全量推理 ' + (job.done || 0) + '/' + (job.total || 0) +
+              ' (' + (job.percent || 0).toFixed(1) + '%)';
+    if (job.rate > 0) txt += ' ' + job.rate.toFixed(1) + ' img/s';
+    if (job.eta_min > 0) txt += ' ETA ' + job.eta_min.toFixed(1) + 'min';
+    st.textContent = txt;
+    st.style.color = '#8ec5ff';
+  } else if (job && job.status === 'done') {
+    btn.disabled = false;
+    btn.textContent = '全量推理';
+    st.textContent = '全量推理完成 (' + (job.total || job.done || 0) + ' 张)';
+    st.style.color = '#34c759';
+  } else if (job && job.status === 'error') {
+    btn.disabled = false;
+    btn.textContent = '全量推理';
+    st.textContent = '全量推理失败: ' + (job.error || job.message || '未知错误');
+    st.style.color = '#ff453a';
+  } else {
+    btn.disabled = false;
+    btn.textContent = '全量推理';
+    st.textContent = '';
+  }
+}
+async function pollInferStatus() {
+  if (inferTimer) { clearTimeout(inferTimer); inferTimer = null; }
+  let job;
+  try {
+    job = await api('/api/precompute_status');
+  } catch (e) {
+    inferTimer = setTimeout(pollInferStatus, 2000);
+    return;
+  }
+  const prev = inferLastStatus;
+  inferLastStatus = job.status;
+  updateInferUi(job);
+  if (job.running) {
+    inferTimer = setTimeout(pollInferStatus, 1000);
+    return;
+  }
+  if (job.status === 'done' && prev === 'running') {
+    await refreshPdMetrics({retryMissing: true});
+  }
+}
+async function startFullInfer() {
+  const btn = document.getElementById('full-infer');
+  if (!btn || btn.disabled) return;
+  btn.disabled = true;
+  btn.textContent = '启动中…';
+  try {
+    const r = await api('/api/precompute', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: '{}'
+    });
+    if (!r || !r.ok) {
+      alert((r && r.error) || '启动全量推理失败');
+      updateInferUi(null);
+      return;
+    }
+    inferLastStatus = 'running';
+    updateInferUi(r.job);
+    if (inferTimer) clearTimeout(inferTimer);
+    inferTimer = setTimeout(pollInferStatus, 800);
+  } catch (e) {
+    alert('启动全量推理失败: ' + e);
+    updateInferUi(null);
+  }
+}
+function onSizeInput(prefix, isMin, fromNumber) {
+  const lo = document.getElementById(prefix + '-min');
+  const hi = document.getElementById(prefix + '-max');
+  if (!fromNumber) {
+    if (isMin && +lo.value > +hi.value) lo.value = hi.value;
+    if (!isMin && +hi.value < +lo.value) hi.value = lo.value;
+    lo.style.zIndex = isMin ? 3 : 2;
+    hi.style.zIndex = isMin ? 2 : 3;
+  }
+  syncRangePair(prefix);
+  if (sizeFilterRaf) return;
+  sizeFilterRaf = requestAnimationFrame(() => {
+    sizeFilterRaf = null;
+    recomputeVisible();
+    renderList(true);
+    if (visibleCache.length && !visibleCache.includes(idx)) {
+      loadImage(visibleCache[0]);
+    } else {
+      updateStatus();
+    }
+  });
+}
+function onAreaNumInput(isMin) {
+  const lo = document.getElementById('a-min');
+  const hi = document.getElementById('a-max');
+  const loNum = document.getElementById('a-min-num');
+  const hiNum = document.getElementById('a-max-num');
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, Number(v) || 0));
+  let vLo = clamp(loNum.value, 0, AREA_MAX);
+  let vHi = clamp(hiNum.value, 0, AREA_MAX);
+  if (vLo > vHi) {
+    if (isMin) vLo = vHi; else vHi = vLo;
+  }
+  lo.value = vLo;
+  hi.value = vHi;
+  lo.style.zIndex = isMin ? 3 : 2;
+  hi.style.zIndex = isMin ? 2 : 3;
+  onSizeInput('a', isMin, true);
+}
+
+function activeFilters() {
+  return Array.from(document.querySelectorAll('.flag-filter:checked'))
+    .map(el => el.dataset.flag);
+}
+function filterMode() {
+  return document.getElementById('filter-mode').value;
+}
+function recomputeVisible() {
+  const q = document.getElementById('search').value.toLowerCase().trim();
+  const active = activeFilters();
+  const mode = filterMode();
+  const sf = sizeFilterState();
+  const pd = pdFilterState();
+  const hideEmpty = (curDataset === 'COCO-WholeBody');
+  // 默认隐藏不可用图片；只有勾选「不可用」筛选时才显示
+  const showUnusable = active.includes('unusable');
+  visibleCache = [];
+  const useFlags = active.length > 0;
+  if (!useFlags && !q && !sf.active && !pd.active && !hideEmpty && !showUnusable) {
+    for (let i = 0; i < images.length; i++) {
+      if (images[i].usable !== false) visibleCache.push(i);
+    }
+  } else {
+    images.forEach((im, i) => {
+      if (hideEmpty && !im.has_ann) return;
+      if (!showUnusable && im.usable === false) return;
+      if (q && !im.name.toLowerCase().includes(q)) return;
+      if (sf.active && !bboxMatchesSize(im, sf)) return;
+      if (pd.active) {
+        const pm = pdMetrics ? pdMetrics.get(im.name) : null;
+        if (!pm) return;
+        const cfg = pdMetricCfg(pd.metric);
+        const val = pm[cfg.idx];
+        if (!(val >= pd.lo - 1e-6 && val <= pd.hi + 1e-6)) return;
+      }
+      if (useFlags) {
+        const test = k => {
+          if (k === 'unusable') return im.usable === false;
+          if (k === 'corrected') return im.corrected === true;
+          return !!((im.flags || {})[k]);
+        };
+        const ok = mode === 'all' ? active.every(test)
+          : (mode === 'none' ? !active.some(test) : active.some(test));
+        if (!ok) return;
+      }
+      visibleCache.push(i);
+    });
+  }
+  visibleVersion += 1;
+  updateFilterInfo();
+}
+function visibleIndices() { return visibleCache; }
+function appendFlagTags(el, flags, details) {
+  if (!flags) return;
+  FLAG_ORDER.forEach(k => {
+    if (!flags[k]) return;
+    const sp = document.createElement('span');
+    sp.className = 'tag ' + FLAG_CLASS[k];
+    sp.textContent = FLAG_LABEL[k];
+    if (details) {
+      let tip = FLAG_LABEL[k];
+      if (k === 'large_angle' && details.yaw_proxy != null)
+        tip += ' (yaw_proxy=' + details.yaw_proxy + ')';
+      if (k === 'strong_backlight' && details.face_mean != null)
+        tip += ' (脸 ' + details.face_mean + ' / 背景 ' + details.bg_mean + ')';
+      if (k === 'strong_light' && details.face_mean != null)
+        tip += ' (脸亮度 ' + details.face_mean + ')';
+      sp.title = tip;
+    } else if (details) {
+      sp.title = FLAG_LABEL[k];
+    }
+    el.appendChild(sp);
+  });
+}
+function boxIoU(a, b) {
+  const x1 = Math.max(a[0], b[0]), y1 = Math.max(a[1], b[1]);
+  const x2 = Math.min(a[2], b[2]), y2 = Math.min(a[3], b[3]);
+  const w = Math.max(0, x2 - x1), h = Math.max(0, y2 - y1);
+  const inter = w * h;
+  const aa = (a[2] - a[0]) * (a[3] - a[1]);
+  const ab = (b[2] - b[0]) * (b[3] - b[1]);
+  return inter / (aa + ab - inter + 1e-6);
+}
+function isPredUnmatched(p) {
+  for (const o of objects) {
+    if (boxIoU(p.bbox, o.bbox) >= 0.3) return false;
+  }
+  return true;
+}
+function unmatchedPreds() {
+  return predictions.filter(isPredUnmatched);
+}
+function renderUnmatchedPreds() {
+  const box = document.getElementById('unmatched-preds');
+  const title = document.getElementById('pred-title');
+  if (!box) return;
+  const setTitle = t => { if (title) title.textContent = t; };
+  const showPred = document.getElementById('show-pred').checked;
+  if (!showPred) { setTitle('预测框 (已隐藏)'); box.innerHTML = ''; return; }
+  if (predLoading) { setTitle('预测框 (检测中…)'); box.innerHTML = ''; return; }
+  if (predError) { setTitle('预测框 (预测失败)'); box.innerHTML = ''; return; }
+  if (!predictions.length) { setTitle('预测框 (0)'); box.innerHTML = ''; return; }
+  const un = predictions.filter(isPredUnmatched);
+  setTitle('预测框 (' + predictions.length + ' 个' +
+    (un.length ? '，未标注 ' + un.length + ' 个' : '，全部已匹配 GT') + ')');
+  box.innerHTML = '';
+  predictions.forEach((p, pi) => {
+    const matched = !isPredUnmatched(p);
+    const row = document.createElement('div');
+    row.className = 'up-row' + (pi === predSel ? ' sel' : '') +
+      (matched ? ' matched' : ' unmatched');
+    const b = p.bbox.map(v => Math.round(v));
+    row.textContent = 'P' + (pi + 1) + '  [' + b.join(', ') + ']  ' +
+      p.score.toFixed(2) + '  ' + (matched ? '已匹配 GT' : '未标注');
+    row.title = matched ? '已匹配已有 GT；点击选中该预测框'
+                        : 'GT 中没有对应标注；点击选中该预测框';
+    row.onclick = () => {
+      predSel = pi; sel = -1; selKp = -1;
+      draw(); renderAnns(); updateStatus();
+    };
+    box.appendChild(row);
+  });
+}
+function updateAllPredButton() {
+  const btns = [
+    [document.getElementById('all-pred-to-ann'), 'W', false],
+    [document.getElementById('all-pred-to-ann-kp'), 'R', true],
+  ];
+  for (const [btn, key, withKp] of btns) {
+    if (!btn) continue;
+    if (predLoading || predBusy) {
+      btn.disabled = true;
+      btn.textContent = '全部预测转标注含点并下一张 (' + key + ')';
+      continue;
+    }
+    const n = predictions.length;
+    btn.disabled = (n === 0 || !!predError);
+    btn.textContent = n
+      ? ('全部预测转标注' + (withKp ? '含点并下一张' : '并下一张') +
+         '(' + n + ') (' + key + ')')
+      : '全部预测转标注' + (withKp ? '含点并下一张' : '并下一张') +
+        ' (' + key + ')';
+  }
+}
+function updatePredButton() {
+  renderUnmatchedPreds();
+  updateAllPredButton();
+  const btns = [
+    [document.getElementById('pred-to-ann'), 'Q', false],
+    [document.getElementById('pred-to-ann-kp'), 'E', true],
+  ];
+  for (const [btn, key, withKp] of btns) {
+    if (!btn) continue;
+    const on = document.getElementById('show-pred').checked;
+    if (!on) { btn.disabled = true; btn.textContent = '预测转标注'; continue; }
+    if (predLoading) { btn.disabled = true; btn.textContent = '预测中…'; continue; }
+    if (predError) { btn.disabled = true; btn.textContent = '预测失败'; continue; }
+    if (predSel >= 0 && predictions[predSel]) {
+      if (sel >= 0 && objects[sel]) {
+        btn.disabled = false;
+        btn.textContent = (withKp ? '用预测替换标注含点 (E)' : '用预测替换标注 (Q)');
+      } else {
+        btn.disabled = false;
+        btn.textContent = (withKp ? '添加预测为标注含点 (E)' : '添加预测为标注 (Q)');
+      }
+      continue;
+    }
+    if (predictions.length === 1) {
+      btn.disabled = false;
+      btn.textContent = withKp ? '预测转标注含点并下一张 (E)' : '预测转标注并下一张 (Q)';
+      continue;
+    }
+    const n = unmatchedPreds().length;
+    btn.disabled = (n === 0);
+    btn.textContent = n
+      ? ('追加未匹配(' + n + ') (' + key + ')')
+      : (withKp ? '预测转标注含点 (E)' : '预测转标注 (Q)');
+  }
+}
+// 当前可见顺序下的后 count 张图（与 D 键下一张的顺序一致，支持循环）
+function nextVisibleImages(count) {
+  const vis = visibleCache;
+  if (!vis.length || !images.length) return [];
+  const out = [];
+  const pos = vis.indexOf(idx);
+  if (pos >= 0) {
+    for (let d = 1; d <= count && d < vis.length; d++) {
+      const im = images[vis[(pos + d) % vis.length]];
+      if (im && !out.includes(im)) out.push(im);
+    }
+  } else {
+    let p = vis.findIndex(v => v > idx);
+    if (p < 0) p = 0;
+    for (let d = 0; d < count && d < vis.length; d++) {
+      const im = images[vis[(p + d) % vis.length]];
+      if (im && !out.includes(im)) out.push(im);
+    }
+  }
+  return out;
+}
+
+// 当前可见顺序下的前后邻居（与 A/D 切换顺序一致，支持循环）
+function neighborVisibleImages(back, forward) {
+  const vis = visibleCache;
+  if (!vis.length || !images.length) return [];
+  const pos = vis.indexOf(idx);
+  if (pos < 0) return nextVisibleImages(forward);
+  const out = [];
+  for (let d = -back; d <= forward; d++) {
+    if (d === 0) continue;
+    let p = pos + d;
+    if (p < 0 || p >= vis.length) {
+      if (vis.length <= back + forward + 1) p = (p % vis.length + vis.length) % vis.length;
+      else continue;
+    }
+    const im = images[vis[p]];
+    if (im && !out.includes(im)) out.push(im);
+  }
+  return out;
+}
+
+// 把一批图片名合并成一次 /api/predict_batch 请求；返回 name -> Promise<结果>
+function requestPredictions(names) {
+  const dv = dataVersion;
+  const unique = [];
+  names.forEach(nm => { if (nm && !unique.includes(nm)) unique.push(nm); });
+  const need = unique.filter(nm => {
+    const k = nm + '@' + dv;
+    return !predCache.has(k) && !predInflight.has(k);
+  });
+  if (need.length) {
+    const pr = api('/api/predict_batch', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({names: need})
+    }).then(r => {
+      if (dv === dataVersion && r && r.results) {
+        for (const nm of need) {
+          const val = r.results[nm];
+          if (val && val.objects) predCache.set(nm + '@' + dv, val.objects);
+        }
+      }
+      return r || {error: '预测失败'};
+    }).catch(e => ({error: String(e)}));
+    for (const nm of need) {
+      const k = nm + '@' + dv;
+      predInflight.set(k, pr);
+      pr.finally(() => {
+        if (predInflight.get(k) === pr) predInflight.delete(k);
+      });
+    }
+  }
+  const out = new Map();
+  for (const nm of unique) {
+    const k = nm + '@' + dv;
+    if (predCache.has(k)) {
+      out.set(nm, Promise.resolve({objects: predCache.get(k)}));
+    } else {
+      const pr = predInflight.get(k);
+      if (!pr) {
+        out.set(nm, Promise.resolve({error: '预测失败'}));
+      } else {
+        out.set(nm, pr.then(r => {
+          if (dv !== dataVersion) return {error: '已切换数据集'};
+          if (r && r.results && r.results[nm]) return r.results[nm];
+          return {error: (r && r.error) || '预测失败'};
+        }));
+      }
+    }
+  }
+  return out;
+}
+
+function prefetchPredictions() {
+  if (!images.length) return;
+  const names = neighborVisibleImages(PRELOAD_RANGE, PRELOAD_RANGE)
+    .map(im => im.name);
+  if (names.length) requestPredictions(names);
+}
+
+async function loadPredictions() {
+  if (!images.length) return;
+  const seq = ++predSeq;
+  const curIm = images[idx];
+  const key = curIm.name + '@' + dataVersion;
+  const nextNames = nextVisibleImages(2).map(im => im.name);
+  if (predCache.has(key)) {
+    // 已预取：立即显示，同时在后台继续预热后两张
+    predictions = predCache.get(key);
+    predLoading = false; predError = ''; predSel = -1;
+    updatePredButton(); updateStatus(); draw();
+    prefetchPredictions();
+    return;
+  }
+  predLoading = true; predError = ''; predictions = []; predSel = -1;
+  updatePredButton(); updateStatus(); draw();
+  // 当前图与后两张一次性 batch 推理（GPU 上一次 forward）
+  const req = requestPredictions([curIm.name, ...nextNames]);
+  const val = await req.get(curIm.name);
+  if (seq !== predSeq) return;
+  if (val && val.objects) predictions = val.objects;
+  else { predictions = []; predError = (val && val.error) || '预测失败'; }
+  predLoading = false;
+  draw(); updateStatus(); updatePredButton();
+  prefetchPredictions();
+}
+function predToObject(p) {
+  const W = img ? img.naturalWidth : 0, H = img ? img.naturalHeight : 0;
+  const bbox = [
+    Math.max(0, Math.min(W, p.bbox[0])),
+    Math.max(0, Math.min(H, p.bbox[1])),
+    Math.max(0, Math.min(W, p.bbox[2])),
+    Math.max(0, Math.min(H, p.bbox[3])),
+  ];
+  const rawPts = p.points || [];
+  let pts;
+  if (rawPts.length) {
+    pts = rawPts.map(([x, y]) => {
+      if (x < 0 || y < 0 || x > W || y > H) return [0, 0, 0];
+      return [x, y, 2];
+    });
+  } else {
+    // box-only 模型（34g）无关键点：新增标注时补 5 个不可见点
+    pts = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  }
+  return {name: 'face', bbox, points: pts};
+}
+function applyPredToObject(target, p, newObj, withPoints=false) {
+  target.bbox = newObj.bbox;
+  if (withPoints && (p.points || []).length) {
+    target.points = newObj.points;
+  } else if (!target.points || !target.points.length) {
+    // 只替换框时保留原 GT 关键点；原 GT 本就没有点时补占位
+    target.points = newObj.points;
+  }
+}
+function bestMatchingObject(p) {
+  let best = -1, bestIoU = 0.3;
+  objects.forEach((o, oi) => {
+    const iou = boxIoU(p.bbox, o.bbox);
+    if (iou >= bestIoU) { bestIoU = iou; best = oi; }
+  });
+  return best;
+}
+async function predToAnn(withPoints=false) {
+  if (predBusy) return;
+  if (predSel >= 0 && predictions[predSel]) {
+    const p = predictions[predSel];
+    const newObj = predToObject(p);
+    if (sel >= 0 && objects[sel]) {
+      applyPredToObject(objects[sel], p, newObj, withPoints);
+    } else {
+      objects.push(newObj);
+      sel = objects.length - 1;
+    }
+    selKp = -1; predSel = -1;
+    draw(); renderAnns(); updateStatus();
+    if (predictions.length === 1) {
+      predBusy = true;
+      const ok = await save();
+      predBusy = false;
+      if (ok) stepImage(1);
+    }
+    return;
+  }
+  // 只有一个预测框时，无需先点击选中：直接转成标注 -> 自动保存 -> 下一张
+  if (predictions.length === 1) {
+    const p = predictions[0];
+    const newObj = predToObject(p);
+    const match = bestMatchingObject(p);
+    if (match >= 0) {
+      applyPredToObject(objects[match], p, newObj, withPoints);
+      sel = match;
+    } else {
+      objects.push(newObj);
+      sel = objects.length - 1;
+    }
+    selKp = -1; predSel = -1;
+    draw(); renderAnns(); updateStatus();
+    predBusy = true;
+    const ok = await save();
+    predBusy = false;
+    if (ok) stepImage(1);
+    return;
+  }
+  const unmatched = unmatchedPreds();
+  if (!unmatched.length) return;
+  unmatched.forEach(p => objects.push(predToObject(p)));
+  sel = objects.length - 1; selKp = -1; predSel = -1;
+  draw(); renderAnns(); updateStatus();
+}
+async function allPredsToAnn(withPoints=false) {
+  if (predBusy || predLoading || !predictions.length) return;
+  const used = new Set();
+  for (const p of predictions) {
+    const newObj = predToObject(p);
+    let best = -1, bestIoU = 0.3;
+    objects.forEach((o, oi) => {
+      if (used.has(oi)) return;
+      const iou = boxIoU(p.bbox, o.bbox);
+      if (iou >= bestIoU) { bestIoU = iou; best = oi; }
+    });
+    if (best >= 0) {
+      applyPredToObject(objects[best], p, newObj, withPoints);
+      used.add(best);
+    } else {
+      objects.push(newObj);
+      used.add(objects.length - 1);
+    }
+  }
+  sel = -1; selKp = -1; predSel = -1;
+  draw(); renderAnns(); updateStatus();
+  predBusy = true;
+  updateAllPredButton();
+  const ok = await save();
+  predBusy = false;
+  updateAllPredButton();
+  if (ok) stepImage(1);
+}
+
+function updateFilterInfo() {
+  const active = activeFilters();
+  const sf = sizeFilterState();
+  const pd = pdFilterState();
+  const mode = filterMode();
+  let txt = images.length ? ('匹配 ' + visibleCache.length + '/' + images.length) : '';
+  const conds = active.map(k => FLAG_LABEL[k]);
+  if (sf.active) {
+    conds.push('A ' + fmtRangeVal('a', sf.aMin) + '–' +
+               fmtRangeVal('a', sf.aMax) + '%');
+  }
+  if (pd.active) {
+    const rng = pd.metric === 'iou'
+      ? (pd.lo.toFixed(2) + '–' + pd.hi.toFixed(2))
+      : (Math.round(pd.lo) + '–' + Math.round(pd.hi) + 'px');
+    if (pd.metric === 'iou') conds.push('预测IoU ' + rng);
+    else if (pd.metric === 'coord') conds.push('预测坐标差 ' + rng);
+    else conds.push('预测宽高差 ' + rng);
+  }
+  if (conds.length) {
+    const modeLbl = mode === 'all' ? '全部' : (mode === 'none' ? '排除' : '任一');
+    txt += ' · 条件(' + modeLbl + '):' + conds.join('/');
+  }
+  document.getElementById('filter-info').textContent = txt;
+}
+function renderList(resetScroll) {
+  const box = document.getElementById('list');
+  const prevTop = box.scrollTop;
+  box.innerHTML = '';
+  box._spacer = null;
+  const count = visibleCache.length;
+  if (!count) {
+    const e = document.createElement('div');
+    e.textContent = images.length ? '(无匹配图片)' : '(空)';
+    e.style.color = '#777';
+    e.style.padding = '8px';
+    box.appendChild(e);
+    return;
+  }
+  const spacer = document.createElement('div');
+  spacer.className = 'list-spacer';
+  spacer.style.height = (count * LIST_ROW_H) + 'px';
+  box.appendChild(spacer);
+  box._spacer = spacer;
+  box.scrollTop = resetScroll ? 0 : prevTop;
+  const pos = visibleCache.indexOf(idx);
+  if (pos >= 0) {
+    const top = pos * LIST_ROW_H;
+    const viewH = box.clientHeight || 600;
+    if (top < box.scrollTop || top + LIST_ROW_H > box.scrollTop + viewH) {
+      box.scrollTop = Math.max(0, top - Math.floor(viewH / 2) + 12);
+    }
+  }
+  renderVisibleRows();
+}
+function renderVisibleRows() {
+  const box = document.getElementById('list');
+  const spacer = box._spacer;
+  if (!spacer) return;
+  const viewH = box.clientHeight || 600;
+  const scrollTop = box.scrollTop;
+  const start = Math.max(0, Math.floor(scrollTop / LIST_ROW_H) - 6);
+  const end = Math.min(visibleCache.length,
+    Math.ceil((scrollTop + viewH) / LIST_ROW_H) + 6);
+  const key = start + ':' + end + ':' + visibleVersion + ':' + idx;
+  if (spacer._key === key) return;
+  spacer._key = key;
+  spacer.innerHTML = '';
+  const frag = document.createDocumentFragment();
+  for (let pos = start; pos < end; pos++) {
+    const i = visibleCache[pos];
+    const im = images[i];
+    const d = document.createElement('div');
+    d.className = 'list-row ' + (i === idx ? 'sel ' : '') +
+      (im.has_ann ? 'hasann ' : '') + (im.usable === false ? 'unusable' : '');
+    d.style.top = (pos * LIST_ROW_H) + 'px';
+    const nm = document.createElement('span');
+    nm.className = 'fname';
+    nm.textContent = im.name;
+    d.appendChild(nm);
+    appendFlagTags(d, im.flags, null);
+    if (im.corrected) {
+      const sp = document.createElement('span');
+      sp.className = 'tag tag-corrected';
+      sp.textContent = '已修正';
+      d.appendChild(sp);
+    }
+    d.onclick = () => loadImage(i);
+    frag.appendChild(d);
+  }
+  spacer.appendChild(frag);
+}
+function stepImage(dir) {
+  const vis = visibleCache;
+  if (!vis.length) return;
+  const pos = vis.indexOf(idx);
+  let next;
+  if (pos >= 0) {
+    next = vis[(pos + dir + vis.length) % vis.length];
+  } else if (dir >= 0) {
+    // 当前图因保存后不再满足筛选条件而不在可见列表中：
+    // 跳到原图顺序中它后面的下一张匹配图（没有则回到第一张匹配图）
+    next = vis.find(v => v > idx);
+    if (next === undefined) next = vis[0];
+  } else {
+    // 上一张：原图顺序中它前面的最后一张匹配图（没有则回到最后一张）
+    next = vis.length ? vis[vis.length - 1] : idx;
+    for (let j = vis.length - 1; j >= 0; j--) {
+      if (vis[j] < idx) { next = vis[j]; break; }
+    }
+  }
+  loadImage(next);
+}
+function onFilterChanged() {
+  recomputeVisible();
+  renderList(true);
+  if (visibleCache.length && !visibleCache.includes(idx)) loadImage(visibleCache[0]);
+  else { updateStatus(); setTimeout(preloadAround, 100); }
+}
+function onSearchInput() {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    recomputeVisible();
+    renderList(true);
+    if (visibleCache.length && !visibleCache.includes(idx)) loadImage(visibleCache[0]);
+    else setTimeout(preloadAround, 100);
+  }, 180);
+}
+
+function preloadAround() {
+  if (!images.length || !visibleCache.length) return;
+  const pos = visibleCache.indexOf(idx);
+  if (pos < 0) return;
+  const keep = new Set();
+  const targets = [];
+  for (let d = -PRELOAD_RANGE; d <= PRELOAD_RANGE; d++) {
+    const p = pos + d;
+    if (p < 0 || p >= visibleCache.length) continue;
+    const im = images[visibleCache[p]];
+    if (!im) continue;
+    const key = im.name + '@' + dataVersion;
+    keep.add(key);
+    if (d !== 0) targets.push([im, key]);
+  }
+  // 只保留当前窗口附近的缓存，避免内存持续增长
+  for (const k of Array.from(preloadedImages.keys())) {
+    if (!keep.has(k)) preloadedImages.delete(k);
+  }
+  for (const k of Array.from(annCache.keys())) {
+    if (!keep.has(k)) annCache.delete(k);
+  }
+  for (const k of Array.from(predCache.keys())) {
+    if (!keep.has(k)) predCache.delete(k);
+  }
+  for (const [im, key] of targets) {
+    if (!preloadedImages.has(key)) {
+      const pi = new Image();
+      pi.src = '/images/' + encodeURIComponent(im.name) + '?v=' + dataVersion;
+      if (pi.decode) pi.decode().catch(() => {});
+      preloadedImages.set(key, pi);
+    }
+    if (!annCache.has(key)) {
+      const pr = api('/api/ann?name=' + encodeURIComponent(im.name));
+      annCache.set(key, pr);
+      pr.catch(() => { if (annCache.get(key) === pr) annCache.delete(key); });
+    }
+  }
+  prefetchPredictions();
+}
+
+async function loadImage(i) {
+  if (!images.length) return;
+  idx = (i + images.length) % images.length;
+  const im = images[idx];
+  const key = im.name + '@' + dataVersion;
+  const cachedImg = preloadedImages.get(key);
+  img = cachedImg || new Image();
+  if (!cachedImg) {
+    img.src = '/images/' + encodeURIComponent(im.name) + '?v=' + dataVersion;
+  }
+  try { await img.decode(); }
+  catch (e) {
+    if (cachedImg) {
+      preloadedImages.delete(key);
+      img = new Image();
+      img.src = '/images/' + encodeURIComponent(im.name) + '?v=' + dataVersion;
+      try { await img.decode(); }
+      catch (e2) { alert('图像加载失败: ' + im.name); return; }
+    } else {
+      alert('图像加载失败: ' + im.name); return;
+    }
+  }
+  let dataPromise = annCache.get(key);
+  if (!dataPromise) {
+    dataPromise = api('/api/ann?name=' + encodeURIComponent(im.name));
+    annCache.set(key, dataPromise);
+  }
+  const data = await dataPromise;
+  objects = data.objects || [];
+  if (data.corrected !== undefined) images[idx].corrected = !!data.corrected;
+  predictions = []; predLoading = false; predError = ''; predSeq += 1; predSel = -1;
+  document.getElementById('usable').checked = data.usable !== false;
+  sel = -1; selKp = -1; addMode = false;
+  document.getElementById('add').classList.remove('active');
+  zoom = 1; panX = 0; panY = 0;
+  resizeCanvas(); draw(); renderAnns(); updateStatus(); renderList();
+  // 每次打开图像都自动预测人脸框（是否显示由「显示预测」复选框控制）
+  loadPredictions();
+  setTimeout(preloadAround, 50);
+}
+
+function resizeCanvas() {
+  const r = cv.parentElement.getBoundingClientRect();
+  cv.width = Math.max(1, Math.floor(r.width));
+  cv.height = Math.max(1, Math.floor(r.height));
+}
+
+function toDisp(x, y) { return [x * scale + ox, y * scale + oy]; }
+function toImg(sx, sy) { return [(sx - ox) / scale, (sy - oy) / scale]; }
+
+const HANDLE_DEFS = [
+  ['nw', 0, 0], ['n', 0.5, 0], ['ne', 1, 0],
+  ['e', 1, 0.5], ['se', 1, 1], ['s', 0.5, 1],
+  ['sw', 0, 1], ['w', 0, 0.5],
+];
+
+function boxHandles(o) {
+  const [x1, y1, x2, y2] = o.bbox;
+  return HANDLE_DEFS.map(([name, fx, fy]) => ({
+    name, x: x1 + (x2 - x1) * fx, y: y1 + (y2 - y1) * fy
+  }));
+}
+
+function drawHandles(o) {
+  ctx.fillStyle = '#fff';
+  ctx.strokeStyle = '#0a84ff';
+  ctx.lineWidth = 1.5;
+  for (const h of boxHandles(o)) {
+    const [px, py] = toDisp(h.x, h.y);
+    ctx.fillRect(px - 4, py - 4, 8, 8);
+    ctx.strokeRect(px - 4, py - 4, 8, 8);
+  }
+}
+
+function scheduleDraw() {
+  if (drawRaf) return;
+  drawRaf = requestAnimationFrame(() => { drawRaf = null; draw(); });
+}
+
+function draw() {
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  if (!img) return;
+  fitScale = Math.min(cv.width / img.naturalWidth, cv.height / img.naturalHeight);
+  fitOx = (cv.width - img.naturalWidth * fitScale) / 2;
+  fitOy = (cv.height - img.naturalHeight * fitScale) / 2;
+  scale = fitScale * zoom;
+  ox = fitOx + panX;
+  oy = fitOy + panY;
+  // 放大到单个原图像素超过约 2 个屏幕像素时使用最近邻，显示清晰像素块
+  ctx.imageSmoothingEnabled = scale < 2;
+  if (ctx.imageSmoothingEnabled && 'imageSmoothingQuality' in ctx) {
+    ctx.imageSmoothingQuality = 'high';
+  }
+  ctx.drawImage(img, ox, oy, img.naturalWidth * scale, img.naturalHeight * scale);
+  ctx.imageSmoothingEnabled = true;
+
+  const showGT = document.getElementById('show-gt').checked;
+  const showGTPts = document.getElementById('show-gt-pts').checked;
+  const showPred = document.getElementById('show-pred').checked;
+  const showPredPts = document.getElementById('show-pred-pts').checked;
+  if (showGT || showGTPts) {
+    objects.forEach((o, oi) => {
+      if (showGT) {
+        const [x1, y1] = toDisp(o.bbox[0], o.bbox[1]);
+        const [x2, y2] = toDisp(o.bbox[2], o.bbox[3]);
+        ctx.strokeStyle = oi === sel ? '#ffd60a' : '#34c759';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+      }
+      if (!showGTPts) return;
+      // GT 关键点：实心圆 + 白色描边；选中标注时显示编号，避免点重叠时杂乱
+      const showNum = oi === sel;
+      (o.points || []).forEach(([x, y, v], j) => {
+        if (v <= 0) return;
+        const [px, py] = toDisp(x, y);
+        const active = (oi === sel && j === selKp);
+        ctx.beginPath();
+        ctx.arc(px, py, active ? 5.5 : 3.2, 0, Math.PI * 2);
+        ctx.fillStyle = KP[j]; ctx.fill();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke();
+        if (active || showNum) {
+          ctx.font = '11px sans-serif';
+          ctx.fillStyle = '#000';
+          ctx.fillText(String(j), px + 6, py - 5);
+          ctx.fillStyle = '#fff';
+          ctx.fillText(String(j), px + 5, py - 6);
+        }
+      });
+    });
+  }
+
+  if ((showPred || showPredPts) && predictions.length) {
+    predictions.forEach((p, pi) => {
+      const unmatched = isPredUnmatched(p);
+      const selected = (pi === predSel);
+      if (showPred) {
+        const [x1, y1] = toDisp(p.bbox[0], p.bbox[1]);
+        const [x2, y2] = toDisp(p.bbox[2], p.bbox[3]);
+        ctx.strokeStyle = selected ? '#ffd60a' :
+          (unmatched ? '#ff9f0a' : '#60a5fa');
+        ctx.lineWidth = selected ? 3 : 2;
+        ctx.setLineDash(selected ? [] : (unmatched ? [6, 3] : [3, 3]));
+        ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+        ctx.setLineDash([]);
+        ctx.fillStyle = selected ? '#ffd60a' :
+          (unmatched ? '#ff9f0a' : '#60a5fa');
+        ctx.font = '11px sans-serif';
+        ctx.fillText((selected ? 'P' + (pi + 1) + ' ' : '') +
+                     (unmatched ? '未标注 ' : '预测 ') + p.score.toFixed(2),
+                     x1, Math.max(12, y1 - 4));
+      }
+      if (!showPredPts) return;
+      // 预测关键点：空心圆 + 模型颜色，明显区别于 GT 实心点；
+      // 仅选中预测时显示编号
+      (p.points || []).forEach(([kx, ky], j) => {
+        const [px, py] = toDisp(kx, ky);
+        ctx.beginPath();
+        ctx.arc(px, py, 3, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fill();
+        ctx.strokeStyle = KP[j]; ctx.lineWidth = 1.5; ctx.stroke();
+        if (selected) {
+          ctx.font = '10px sans-serif';
+          ctx.fillStyle = '#fff';
+          ctx.fillText(String(j), px + 5, py - 4);
+        }
+      });
+    });
+  }
+
+  if (sel >= 0 && objects[sel] && showGT) drawHandles(objects[sel]);
+
+  if (drag && drag.mode === 'new') {
+    const x1 = Math.min(drag.start[0], drag.cur[0]);
+    const y1 = Math.min(drag.start[1], drag.cur[1]);
+    const x2 = Math.max(drag.start[0], drag.cur[0]);
+    const y2 = Math.max(drag.start[1], drag.cur[1]);
+    const [a, b] = toDisp(x1, y1);
+    const [c, d] = toDisp(x2, y2);
+    ctx.strokeStyle = '#ffd60a';
+    ctx.setLineDash([4, 2]);
+    ctx.strokeRect(a, b, c - a, d - b);
+    ctx.setLineDash([]);
+  }
+}
+
+function renderAnns() {
+  const box = document.getElementById('anns');
+  const gtTitle = document.getElementById('gt-title');
+  if (gtTitle) gtTitle.textContent = 'COCO 标注 (' + objects.length + ')';
+  box.innerHTML = '';
+  objects.forEach((o, i) => {
+    const d = document.createElement('div');
+    const [x1, y1, x2, y2] = o.bbox;
+    const tag = o.id === undefined ? 'new' : ('#' + o.id);
+    const npts = (o.points || []).filter(p => p[2] > 0).length;
+    const bw = Math.max(0, x2 - x1), bh = Math.max(0, y2 - y1);
+    const txt = document.createElement('span');
+    txt.textContent = tag + '  ' + [x1, y1, x2, y2]
+      .map(v => Math.round(v)).join(',') + '  ' +
+      Math.round(bw) + '×' + Math.round(bh) + '  ' +
+      (npts ? (npts + '点') : '无点');
+    d.title = '宽 ' + Math.round(bw) + ' px × 高 ' + Math.round(bh) +
+              ' px（坐标 ' + [x1, y1, x2, y2].map(v => Math.round(v)).join(',') + '）';
+    d.appendChild(txt);
+    appendFlagTags(d, o.flags, o.flags);
+    if (i === sel) d.className = 'sel';
+    if (o.flags) {
+      let tips = [];
+      if (o.flags.yaw_proxy != null) tips.push('yaw_proxy=' + o.flags.yaw_proxy);
+      if (o.flags.face_mean != null) tips.push('脸亮度=' + o.flags.face_mean);
+      if (o.flags.bg_mean != null) tips.push('背景亮度=' + o.flags.bg_mean);
+      if (tips.length) d.title = tips.join('  ');
+    }
+    d.onclick = () => { sel = i; selKp = -1; draw(); renderAnns(); updateStatus(); };
+    box.appendChild(d);
+  });
+  updateKpEditor();
+  updatePredButton();
+  const delBtn = document.getElementById('del');
+  if (delBtn) {
+    delBtn.textContent = (sel >= 0 && selKp >= 0)
+      ? ('隐藏选中关键点 (' + selKp + ')')
+      : '删除选中的标注 (Del)';
+  }
+}
+
+function updateKpEditor() {
+  const panel = document.getElementById('kp-panel');
+  const box = document.getElementById('kp-rows');
+  if (sel < 0 || !objects[sel]) {
+    panel.style.display = 'none';
+    return;
+  }
+  panel.style.display = 'block';
+  const o = objects[sel];
+  if (!o.points) {
+    o.points = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  }
+  document.getElementById('kp-for').textContent =
+    (o.id === undefined ? 'new' : ('#' + o.id));
+  box.innerHTML = '';
+  for (let j = 0; j < 5; j++) {
+    if (!o.points[j]) o.points[j] = [0, 0, 0];
+    const p = o.points[j];
+    const row = document.createElement('div');
+    row.className = 'kp-row' + (j === selKp ? ' sel' : '');
+    row.title = '点击选中该关键点，可在画布上直接拖动';
+    row.onclick = e => {
+      if (e.target.closest && e.target.closest('input')) return;
+      selKp = j;
+      syncKpSelection();
+      draw(); updateStatus();
+    };
+    const dot = document.createElement('span');
+    dot.className = 'kp-dot';
+    dot.style.background = KP[j];
+    row.appendChild(dot);
+    row.appendChild(document.createTextNode(' ' + j + ' '));
+    const xi = document.createElement('input');
+    xi.type = 'number'; xi.step = '0.1'; xi.className = 'kp-x';
+    xi.value = Number(p[0]).toFixed(1);
+    const yi = document.createElement('input');
+    yi.type = 'number'; yi.step = '0.1'; yi.className = 'kp-y';
+    yi.value = Number(p[1]).toFixed(1);
+    const vi = document.createElement('input');
+    vi.type = 'checkbox'; vi.className = 'kp-v'; vi.checked = p[2] > 0;
+    vi.title = '有效 (v>0)';
+    xi.onfocus = () => { selKp = j; syncKpSelection(); draw(); updateStatus(); };
+    yi.onfocus = () => { selKp = j; syncKpSelection(); draw(); updateStatus(); };
+    xi.oninput = () => { p[0] = parseFloat(xi.value) || 0; draw(); };
+    yi.oninput = () => { p[1] = parseFloat(yi.value) || 0; draw(); };
+    vi.onchange = () => {
+      if (vi.checked) {
+        if (p[2] <= 0) p[2] = 1;
+        if (p[0] === 0 && p[1] === 0) {
+          p[0] = (o.bbox[0] + o.bbox[2]) / 2;
+          p[1] = (o.bbox[1] + o.bbox[3]) / 2;
+          xi.value = p[0].toFixed(1);
+          yi.value = p[1].toFixed(1);
+        }
+      } else {
+        p[2] = 0;
+      }
+      draw(); renderAnns(); updateStatus();
+    };
+    row.appendChild(xi);
+    row.appendChild(yi);
+    row.appendChild(vi);
+    box.appendChild(row);
+  }
+}
+
+function syncKpSelection() {
+  document.querySelectorAll('#kp-rows .kp-row').forEach((row, j) => {
+    row.classList.toggle('sel', j === selKp);
+  });
+}
+
+function syncKpInputs() {
+  if (sel < 0 || !objects[sel]) return;
+  const o = objects[sel];
+  document.querySelectorAll('#kp-rows .kp-row').forEach((row, j) => {
+    const p = (o.points || [])[j];
+    if (!p) return;
+    row.querySelector('.kp-x').value = Number(p[0]).toFixed(1);
+    row.querySelector('.kp-y').value = Number(p[1]).toFixed(1);
+    row.querySelector('.kp-v').checked = p[2] > 0;
+  });
+}
+
+function kpCenter() {
+  if (sel < 0 || !objects[sel]) return;
+  const o = objects[sel];
+  const cx = (o.bbox[0] + o.bbox[2]) / 2;
+  const cy = (o.bbox[1] + o.bbox[3]) / 2;
+  o.points = [[cx, cy, 1], [cx, cy, 1], [cx, cy, 1], [cx, cy, 1], [cx, cy, 1]];
+  draw(); updateKpEditor(); renderAnns(); updateStatus();
+}
+
+function flagText(flags) {
+  if (!flags) return '无';
+  const parts = FLAG_ORDER.filter(k => flags[k]).map(k => FLAG_LABEL[k]);
+  return parts.length ? parts.join(' / ') : '无';
+}
+function updateStatus() {
+  if (!images.length) return;
+  const extra = sel >= 0 ? ('  选中 #' + sel + (selKp >= 0 ? ' 点' + selKp : '')) : '';
+  const usable = document.getElementById('usable').checked;
+  const imFlags = images[idx].flags || {};
+  const imgW = (img && img.naturalWidth) || images[idx].width || 0;
+  const imgH = (img && img.naturalHeight) || images[idx].height || 0;
+  let txt = (idx + 1) + '/' + images.length + '  ' + images[idx].name +
+    '\n图像: ' + imgW + ' × ' + imgH + ' px' +
+    '\n标注 ' + objects.length + extra +
+    '\n状态: ' + (usable ? '可用' : '不可用') +
+    '\n已修正: ' + (images[idx].corrected ? '是' : '否') +
+    '\n筛选标记: ' + flagText(imFlags);
+  if (sel >= 0 && objects[sel]) {
+    const [x1, y1, x2, y2] = objects[sel].bbox;
+    const bw = Math.max(0, x2 - x1), bh = Math.max(0, y2 - y1);
+    const imgW = (img && img.naturalWidth) || images[idx].width || 1;
+    const imgH = (img && img.naturalHeight) || images[idx].height || 1;
+    const areaPct = (bw * bh) / Math.max(1, imgW * imgH) * 100;
+    txt += '\n框: ' + Math.round(bw) + ' × ' + Math.round(bh) + ' px' +
+           '  面积 ' + Number(areaPct.toFixed(3)) + '%' +
+           '\n坐标: ' + [x1, y1, x2, y2].map(v => Math.round(v)).join(', ');
+  }
+  if (sel >= 0 && objects[sel] && objects[sel].flags) {
+    const f = objects[sel].flags;
+    let extraF = flagText(f);
+    if (f.yaw_proxy != null) extraF += ' (yaw=' + f.yaw_proxy + ')';
+    if (f.face_mean != null) extraF += ' (脸 ' + f.face_mean + '/背景 ' + f.bg_mean + ')';
+    txt += '\n选中标注: ' + extraF;
+  }
+  if (pendingSaves > 0) txt += '\n待写入 COCO: ' + pendingSaves + ' 张（按 S 保存）';
+  if (document.getElementById('show-pred').checked) {
+    if (predLoading) txt += '\n预测: 检测中…';
+    else if (predError) txt += '\n预测: ' + predError;
+    else {
+      txt += '\n预测: ' + predictions.length + ' 个（未匹配 ' +
+        unmatchedPreds().length + '）';
+      if (predSel >= 0 && predictions[predSel]) {
+        txt += '\n选中预测: P' + (predSel + 1) + ' score=' +
+          predictions[predSel].score.toFixed(3);
+      }
+    }
+  }
+  document.getElementById('status').textContent = txt;
+}
+
+function setZoom(newZoom, cx, cy) {
+  if (!img) return;
+  newZoom = Math.min(Math.max(newZoom, 0.5), 20);
+  const mx = (cx === undefined) ? cv.width / 2 : cx;
+  const my = (cy === undefined) ? cv.height / 2 : cy;
+  const ix = (mx - ox) / scale;
+  const iy = (my - oy) / scale;
+  zoom = newZoom;
+  const newScale = fitScale * zoom;
+  panX = mx - ix * newScale - fitOx;
+  panY = my - iy * newScale - fitOy;
+  draw();
+  updateStatus();
+}
+
+function resetView() {
+  zoom = 1; panX = 0; panY = 0;
+  draw();
+  updateStatus();
+}
+
+cv.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('wheel', e => {
+  if (!img) return;
+  e.preventDefault();
+  const r = cv.getBoundingClientRect();
+  const factor = e.deltaY < 0 ? 1.15 : (1 / 1.15);
+  setZoom(zoom * factor, e.clientX - r.left, e.clientY - r.top);
+}, {passive: false});
+
+cv.addEventListener('mousedown', e => {
+  if (!img) return;
+  const r = cv.getBoundingClientRect();
+  const sx = e.clientX - r.left, sy = e.clientY - r.top;
+  if (e.button === 2) {
+    // 右键拖动平移
+    drag = {mode: 'pan', sx, sy, px0: panX, py0: panY};
+    return;
+  }
+  if (e.button !== 0) return;
+  const [x, y] = toImg(sx, sy);
+
+  if (addMode) { drag = {mode: 'new', start: [x, y], cur: [x, y]}; return; }
+
+  for (let oi = objects.length - 1; oi >= 0; oi--) {
+    const pts = objects[oi].points || [];
+    for (let j = 0; j < pts.length; j++) {
+      const [kx, ky, v] = pts[j];
+      if (v <= 0) continue;
+      const [px, py] = toDisp(kx, ky);
+      if (Math.abs(px - sx) <= 8 && Math.abs(py - sy) <= 8) {
+        sel = oi; selKp = j;
+        drag = {mode: 'point', oi, j};
+        draw(); renderAnns(); updateStatus(); return;
+      }
+    }
+  }
+
+  // 选中框的 8 个缩放手柄（优先于框内拖动）
+  if (sel >= 0 && objects[sel]) {
+    for (const h of boxHandles(objects[sel])) {
+      const [px, py] = toDisp(h.x, h.y);
+      if (Math.abs(px - sx) <= 7 && Math.abs(py - sy) <= 7) {
+        drag = {mode: 'resize', oi: sel, handle: h.name, start: [x, y],
+                bbox0: objects[sel].bbox.slice()};
+        return;
+      }
+    }
+  }
+
+  // 点击 GT 标注框：在重叠的多个框中选择距点击位置最近的那条框边/角
+  let bestBox = -1, bestDist = Infinity;
+  objects.forEach((o, oi) => {
+    const [x1, y1, x2, y2] = o.bbox;
+    if (x < x1 || x > x2 || y < y1 || y > y2) return;
+    const d = Math.min(Math.abs(x - x1), Math.abs(x - x2),
+                       Math.abs(y - y1), Math.abs(y - y2));
+    if (d < bestDist) { bestDist = d; bestBox = oi; }
+  });
+  if (bestBox >= 0) {
+    sel = bestBox; selKp = -1; predSel = -1;
+    drag = {mode: 'box', oi: sel, x0: x, y0: y,
+            bbox0: objects[sel].bbox.slice(),
+            pts0: JSON.parse(JSON.stringify(objects[sel].points || [])),
+            movePoints: !(e.altKey || e.shiftKey)};
+    draw(); renderAnns(); updateStatus(); return;
+  }
+
+  // 点击预测框：多个预测框重叠时同样选择离点击位置最近的框边
+  if (document.getElementById('show-pred').checked && predictions.length) {
+    let bestPi = -1, bestPdist = Infinity;
+    predictions.forEach((p, pi) => {
+      const b = p.bbox;
+      if (x < b[0] || x > b[2] || y < b[1] || y > b[3]) return;
+      const d = Math.min(Math.abs(x - b[0]), Math.abs(x - b[2]),
+                         Math.abs(y - b[1]), Math.abs(y - b[3]));
+      if (d < bestPdist) { bestPdist = d; bestPi = pi; }
+    });
+    if (bestPi >= 0) {
+      predSel = bestPi;
+      let best = -1, bestIoU = 0.3;
+      objects.forEach((o, oi) => {
+        const iou = boxIoU(predictions[bestPi].bbox, o.bbox);
+        if (iou >= bestIoU) { bestIoU = iou; best = oi; }
+      });
+      sel = best; selKp = -1;
+      draw(); renderAnns(); updateStatus();
+      return;
+    }
+  }
+  sel = -1; selKp = -1; predSel = -1;
+  draw(); renderAnns(); updateStatus();
+});
+
+const HANDLE_CURSORS = {
+  nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize',
+  sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize',
+  e: 'ew-resize', w: 'ew-resize'
+};
+
+function updateHoverCursor(sx, sy) {
+  if (sel >= 0 && objects[sel]) {
+    for (const h of boxHandles(objects[sel])) {
+      const [px, py] = toDisp(h.x, h.y);
+      if (Math.abs(px - sx) <= 7 && Math.abs(py - sy) <= 7) {
+        cv.style.cursor = HANDLE_CURSORS[h.name] || 'default';
+        return;
+      }
+    }
+  }
+  cv.style.cursor = 'default';
+}
+
+cv.addEventListener('mousemove', e => {
+  const r = cv.getBoundingClientRect();
+  const sx = e.clientX - r.left, sy = e.clientY - r.top;
+  if (!drag) {
+    if (img) updateHoverCursor(sx, sy);
+    return;
+  }
+  if (drag.mode === 'pan') {
+    panX = drag.px0 + (sx - drag.sx);
+    panY = drag.py0 + (sy - drag.sy);
+    scheduleDraw();
+    return;
+  }
+  const [x, y] = toImg(sx, sy);
+  if (drag.mode === 'resize') {
+    const o = objects[drag.oi];
+    const dx = x - drag.start[0], dy = y - drag.start[1];
+    let [x1, y1, x2, y2] = drag.bbox0;
+    const h = drag.handle;
+    if (h.includes('w')) x1 = Math.min(x1 + dx, x2 - 2);
+    if (h.includes('e')) x2 = Math.max(x2 + dx, x1 + 2);
+    if (h.includes('n')) y1 = Math.min(y1 + dy, y2 - 2);
+    if (h.includes('s')) y2 = Math.max(y2 + dy, y1 + 2);
+    o.bbox = [x1, y1, x2, y2];
+    scheduleDraw(); updateStatus();
+  } else if (drag.mode === 'point') {
+    const p = objects[drag.oi].points[drag.j];
+    p[0] = Math.min(Math.max(x, 0), img.naturalWidth);
+    p[1] = Math.min(Math.max(y, 0), img.naturalHeight);
+    scheduleDraw(); syncKpInputs();
+  } else if (drag.mode === 'box') {
+    const o = objects[drag.oi];
+    const dx = x - drag.x0, dy = y - drag.y0;
+    o.bbox = [drag.bbox0[0] + dx, drag.bbox0[1] + dy,
+              drag.bbox0[2] + dx, drag.bbox0[3] + dy];
+    if (drag.movePoints) {
+      o.points = drag.pts0.map(([px, py, v]) => [px + dx, py + dy, v]);
+      syncKpInputs();
+    }
+    scheduleDraw();
+  } else if (drag.mode === 'new') {
+    drag.cur = [x, y]; scheduleDraw();
+  }
+});
+
+cv.addEventListener('mouseup', () => {
+  if (drag && drag.mode === 'new') {
+    const [x0, y0] = drag.start, [x1, y1] = drag.cur;
+    const w = Math.abs(x1 - x0), h = Math.abs(y1 - y0);
+    if (w >= 5 && h >= 5) {
+      const x = Math.min(x0, x1), y = Math.min(y0, y1);
+      const cx = x + w / 2, cy = y + h / 2;
+      // 新增标注默认 5 个关键点均不可见（v=0）；勾选“有效”后自动放到框中心
+      objects.push({name: 'face', bbox: [x, y, x + w, y + h],
+                    points: [[0, 0, 0], [0, 0, 0], [0, 0, 0],
+                             [0, 0, 0], [0, 0, 0]]});
+      sel = objects.length - 1; selKp = -1;
+    }
+    addMode = false;
+    document.getElementById('add').classList.remove('active');
+  }
+  drag = null; draw(); renderAnns(); updateStatus();
+});
+
+function toggleAdd() {
+  addMode = !addMode;
+  document.getElementById('add').classList.toggle('active', addMode);
+}
+
+function delSelected() {
+  if (sel < 0) return;
+  // 选中了某个关键点时：只把该点设为不可见（v=0），不删除整个框
+  if (selKp >= 0 && objects[sel] && objects[sel].points &&
+      objects[sel].points[selKp]) {
+    objects[sel].points[selKp][2] = 0;
+    selKp = -1;
+    draw(); updateKpEditor(); renderAnns(); updateStatus();
+    return;
+  }
+  objects.splice(sel, 1);
+  sel = -1; selKp = -1;
+  draw(); renderAnns(); updateStatus();
+}
+
+async function save(flush) {
+  flush = flush === true;
+  if (!img || !images.length) return false;
+  const sm0 = document.getElementById('save-msg');
+  if (flush && sm0) { sm0.textContent = '正在写入…'; sm0.style.color = '#8ec5ff'; }
+  const body = {name: images[idx].name, width: img.naturalWidth,
+                height: img.naturalHeight, objects,
+                usable: document.getElementById('usable').checked,
+                flush: flush};
+  let r;
+  const req = () => api('/api/save', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body)
+  });
+  try {
+    r = await req();
+  } catch (e) {
+    // 瞬时连接失败时自动重试一次（保存接口本身幂等）
+    try {
+      await new Promise(res => setTimeout(res, 200));
+      r = await req();
+    } catch (e2) {
+      const sm = document.getElementById('save-msg');
+      if (sm) { sm.textContent = '保存失败'; sm.style.color = '#ff453a'; }
+      return false;
+    }
+  }
+  if (r.ok) {
+    annCache.delete(images[idx].name + '@' + dataVersion);
+    images[idx].has_ann = objects.length > 0;
+    images[idx].usable = body.usable;
+    if (r.corrected !== undefined) images[idx].corrected = !!r.corrected;
+    images[idx].boxes = objects.map(o => [
+      Math.round(o.bbox[2] - o.bbox[0]),
+      Math.round(o.bbox[3] - o.bbox[1])]);
+    if (Array.isArray(r.ann_ids) && r.ann_ids.length === objects.length) {
+      objects.forEach((o, i) => { o.id = r.ann_ids[i]; });
+    }
+    if (r.flags) images[idx].flags = r.flags;
+    if (r.anns) {
+      objects.forEach(o => {
+        if (o.id !== undefined && r.anns[String(o.id)]) o.flags = r.anns[String(o.id)];
+      });
+    }
+    if (r.pending !== undefined) pendingSaves = r.pending;
+    if (pdMetrics) {
+      // 保存后立即用当前预测框和最新 GT 重算本图差异指标，
+      // 拖滑块时无需再等刷新接口
+      const preds = (predictions || [])
+        .filter(p => p.score > 0.5).map(p => p.bbox);
+      const pdm = computeBboxDiffMetrics(
+        objects.map(o => o.bbox), preds);
+      if (pdm) pdMetrics.set(images[idx].name, pdm);
+      else pdMetrics.delete(images[idx].name);
+    }
+    recomputeVisible();
+    renderList();
+    renderAnns(); updateStatus();
+    const sm = document.getElementById('save-msg');
+    if (r.flushed) {
+      sm.textContent = '已写入: ' + (r.out || '').split('/').pop();
+      sm.title = r.out || '';
+      sm.style.color = '#34c759';
+    } else {
+      sm.textContent = '已缓存 ' + pendingSaves + ' 张（S 保存）';
+      sm.title = r.out || '';
+      sm.style.color = '#ffd60a';
+    }
+    clearTimeout(window._saveMsgTimer);
+    window._saveMsgTimer = setTimeout(() => { sm.textContent = ''; }, 4000);
+    return true;
+  }
+  const smf = document.getElementById('save-msg');
+  if (smf) { smf.textContent = '保存失败: ' + (r.error || ''); smf.style.color = '#ff453a'; }
+  return false;
+}
+
+// ---------------- 打开数据集 ----------------
+let browseMode = 'ann';
+let browseState = {path: '', parent: '', dirs: [], files: []};
+let datasets = [];
+let curDataset = null, curSplit = null, curInfo = null;
+let switching = false;
+
+function updateDatasetInfo(info) {
+  const prefix = info.dataset ? (info.dataset + ' / ' + info.split + ' · ') : '';
+  if (info && typeof info.pending === 'number') pendingSaves = info.pending;
+  document.getElementById('dataset-info').textContent =
+    prefix + info.num_images + ' 张';
+}
+
+function renderDatasetSelect() {
+  const sel = document.getElementById('dataset-select');
+  sel.innerHTML = '';
+  for (const ds of datasets) {
+    const opt = document.createElement('option');
+    opt.value = ds.name;
+    opt.textContent = ds.name;
+    sel.appendChild(opt);
+  }
+  if (curDataset) sel.value = curDataset;
+  else sel.selectedIndex = -1;
+}
+
+function renderSplitButtons(datasetName) {
+  const box = document.getElementById('split-btns');
+  box.innerHTML = '';
+  const ds = datasets.find(d => d.name === datasetName);
+  if (!ds) return;
+  for (const sp of ds.splits) {
+    const b = document.createElement('button');
+    b.textContent = sp.split;
+    if (datasetName === curDataset && sp.split === curSplit) b.className = 'active';
+    b.onclick = () => openRegistry(datasetName, sp.split);
+    box.appendChild(b);
+  }
+}
+
+function resetAfterOpen(info) {
+  const sm = document.getElementById('save-msg');
+  if (sm) { sm.textContent = ''; sm.title = ''; }
+  dataVersion += 1;
+  preloadedImages.clear(); annCache.clear();
+  predCache.clear(); predInflight.clear();
+  pdMetrics = null; pdLoadSeq += 1;
+  document.getElementById('pd-enable').checked = false;
+  document.getElementById('pd-info').textContent = '';
+  syncPdControl();
+  idx = 0; objects = []; sel = -1; selKp = -1; drag = null; img = null;
+  addMode = false;
+  document.getElementById('add').classList.remove('active');
+  document.querySelectorAll('.flag-filter').forEach(cb => cb.checked = false);
+  document.getElementById('search').value = '';
+  document.getElementById('filter-mode').value = 'any';
+  curInfo = info;
+  if (info) {
+    if (info.images) setPathInput(document.getElementById('images-path'), info.images);
+  }
+  updateDatasetInfo(info);
+  renderJsonSelect(info ? info.dataset : null, info ? info.split : null,
+                   info ? info.ann : null);
+}
+
+function renderJsonSelect(datasetName, splitName, currentAnn) {
+  const sel = document.getElementById('json-select');
+  sel.innerHTML = '';
+  let entry = null;
+  if (datasetName && splitName) {
+    const ds = datasets.find(d => d.name === datasetName);
+    if (ds) entry = ds.splits.find(s => s.split === splitName) || null;
+  }
+  const jsons = entry && entry.jsons && entry.jsons.length
+    ? entry.jsons : (currentAnn ? [currentAnn] : []);
+  const options = new Set(jsons);
+  if (currentAnn) options.add(currentAnn);
+  // 使用原生 select 作为 JSON 下拉，同时保留可编辑输入框以获得编辑能力：
+  // 以 input + datalist 的方式仅显示当前路径，点击/聚焦展开候选。
+  sel.style.display = '';
+  setPathInput(sel, currentAnn || jsons[0] || '');
+  sel.setAttribute('list', 'json-options');
+  const dl = document.getElementById('json-options');
+  if (dl) {
+    dl.innerHTML = '';
+    for (const p of options) {
+      const opt = document.createElement('option');
+      opt.value = p;
+      opt.label = p.split('/').pop();
+      dl.appendChild(opt);
+    }
+  }
+  const jmenu = document.getElementById('json-menu');
+  if (jmenu) {
+    jmenu.innerHTML = '';
+    for (const p of options) {
+      const el = document.createElement('div');
+      el.className = 'dd-item';
+      el.dataset.value = p;
+      el.title = p;
+      el.innerHTML = '';
+      const t = document.createElement('span');
+      t.textContent = p.split('/').pop();
+      const sub = document.createElement('span');
+      sub.className = 'dd-sub';
+      sub.textContent = p;
+      el.appendChild(t); el.appendChild(sub);
+      el.onmousedown = e => { e.preventDefault(); };
+      el.onclick = () => {
+        setPathInput(sel, p);
+        jmenu.classList.remove('show');
+        openRegistry(curDataset, curSplit, p);
+      };
+      jmenu.appendChild(el);
+    }
+  }
+
+  // 填充标注 JSON 与图像目录的可选列表（所有已注册数据集的所有划分）
+  const annDl = document.getElementById('ann-options');
+  const imgDl = document.getElementById('images-options');
+  if (annDl) {
+    annDl.innerHTML = '';
+    const seen = new Set();
+    const add = p => {
+      if (!p || seen.has(p)) return;
+      seen.add(p);
+      const opt = document.createElement('option');
+      opt.value = p;
+      opt.label = p.split('/').pop();
+      annDl.appendChild(opt);
+    };
+    for (const ds of datasets) {
+      for (const sp of ds.splits) {
+        for (const j of (sp.jsons || [sp.ann])) add(j);
+      }
+    }
+    for (const p of options) add(p);
+  }
+  if (imgDl) {
+    imgDl.innerHTML = '';
+    const seen = new Set();
+    const add = p => {
+      if (!p || seen.has(p)) return;
+      seen.add(p);
+      const opt = document.createElement('option');
+      opt.value = p;
+      opt.label = p;
+      imgDl.appendChild(opt);
+    };
+    for (const ds of datasets) {
+      for (const sp of ds.splits) add(sp.images);
+    }
+    // 同步生成图像目录下拉菜单
+    const imenu = document.getElementById('images-menu');
+    if (imenu) {
+      imenu.innerHTML = '';
+      for (const opt of imgDl.querySelectorAll('option')) {
+        const p = opt.value;
+        const el = document.createElement('div');
+        el.className = 'dd-item';
+        el.dataset.value = p;
+        el.title = p;
+        const t = document.createElement('span');
+        t.textContent = baseName(p);
+        const sub = document.createElement('span');
+        sub.className = 'dd-sub';
+        sub.textContent = p;
+        el.appendChild(t); el.appendChild(sub);
+        el.onmousedown = e => { e.preventDefault(); };
+        el.onclick = () => {
+          const inp = document.getElementById('images-path');
+          setPathInput(inp, p);
+          imenu.classList.remove('show');
+        };
+        imenu.appendChild(el);
+      }
+    }
+  }
+}
+
+async function openRegistry(datasetName, splitName, annPath) {
+  if (switching) return;
+  const ds = datasets.find(d => d.name === datasetName);
+  const spEntry = ds && ds.splits.find(s => s.split === splitName);
+  if (!ds || !spEntry) return;
+  const sel = document.getElementById('dataset-select');
+  const prevInfo = curInfo;
+  switching = true;
+  sel.disabled = true;
+  curDataset = datasetName; curSplit = splitName;
+  sel.value = datasetName;
+  renderSplitButtons(datasetName);
+  renderJsonSelect(datasetName, splitName, annPath || spEntry.ann);
+  document.getElementById('dataset-info').textContent =
+    '正在加载 ' + datasetName + ' / ' + splitName + ' …';
+  const body = {dataset: datasetName, split: splitName};
+  if (annPath) body.ann = annPath;
+  try {
+    const r = await api('/api/open', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body)
+    });
+    if (!r.ok) {
+      alert(r.error || '打开失败');
+      curDataset = prevInfo && prevInfo.dataset ? prevInfo.dataset : null;
+      curSplit = prevInfo && prevInfo.split ? prevInfo.split : null;
+      renderDatasetSelect();
+      renderSplitButtons(curDataset);
+      renderJsonSelect(curDataset, curSplit,
+                       prevInfo ? prevInfo.ann : null);
+      if (prevInfo) updateDatasetInfo(prevInfo);
+      return;
+    }
+    if (r.warning) alert('提示: ' + r.warning);
+    resetAfterOpen(r.info);
+    renderJsonSelect(datasetName, splitName, r.info.ann);
+    await loadList();
+    await loadImage(0);
+    renderAnns(); draw(); updateStatus();
+  } catch (e) {
+    alert('加载失败: ' + e);
+    renderDatasetSelect();
+    renderSplitButtons(curDataset);
+    renderJsonSelect(curDataset, curSplit, prevInfo ? prevInfo.ann : null);
+    if (prevInfo) updateDatasetInfo(prevInfo);
+  } finally {
+    switching = false;
+    sel.disabled = false;
+  }
+}
+
+async function initDatasets() {
+  datasets = await api('/api/datasets');
+  const info = await api('/api/info');
+  curInfo = info;
+  // 打开软件/刷新页面时自动根据当前 GT 与预测缓存更新验证标记
+  // （标注不全/错误标注）
+  try { await api('/api/refresh_verification'); } catch (e) {}
+  if (info.dataset) {
+    curDataset = info.dataset;
+    curSplit = info.split;
+  }
+  renderDatasetSelect();
+  renderSplitButtons(curDataset);
+  renderJsonSelect(info.dataset, info.split, info.ann);
+  setPathInput(document.getElementById('images-path'), info.images);
+  updateDatasetInfo(info);
+  await loadList();
+  await loadImage(0);
+  renderAnns(); draw(); updateStatus();
+}
+
+async function loadInfo() {
+  const info = await api('/api/info');
+  curInfo = info;
+  setPathInput(document.getElementById('images-path'), info.images);
+  updateDatasetInfo(info);
+}
+
+// 打开：JSON 使用顶栏 json-select，图像目录使用 images-path；
+// 优先保留当前 dataset/split 归属，以允许切换候选 JSON。
+async function openDataset() {
+  const annPath = getPathInput(document.getElementById('json-select'));
+  const imgDir = getPathInput(document.getElementById('images-path'));
+  if (!annPath || !imgDir) { alert('请填写标注 JSON 和图像文件夹'); return; }
+  const body = {ann: annPath, images: imgDir};
+  if (curDataset && curSplit) {
+    body.dataset = curDataset;
+    body.split = curSplit;
+  }
+  const r = await api('/api/open', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body)
+  });
+  if (!r.ok) { alert(r.error || '打开失败'); return; }
+  if (r.warning) alert('提示: ' + r.warning);
+  resetAfterOpen(r.info);
+  await loadList();
+  await loadImage(0);
+  renderAnns(); draw(); updateStatus();
+}
+
+async function browseTo(path) {
+  const data = await api('/api/browse?path=' + encodeURIComponent(path || ''));
+  browseState = data;
+  renderBrowser();
+}
+
+function openBrowser(mode) {
+  browseMode = mode;
+  const input = document.getElementById('images-path');
+  document.getElementById('browser').style.display = 'flex';
+  browseTo((input && input.value.trim()) || '');
+}
+
+function closeBrowser() {
+  document.getElementById('browser').style.display = 'none';
+}
+
+function renderBrowser() {
+  document.getElementById('browse-path').textContent = browseState.path;
+  const box = document.getElementById('browse-list');
+  box.innerHTML = '';
+  for (const d of browseState.dirs) {
+    const el = document.createElement('div');
+    el.className = 'dir';
+    el.textContent = '📁 ' + d;
+    el.onclick = () => browseTo(browseState.path + '/' + d);
+    box.appendChild(el);
+  }
+  for (const f of browseState.files) {
+    const el = document.createElement('div');
+    el.className = 'file';
+    el.textContent = '📄 ' + f;
+    el.onclick = () => {
+      if (browseMode === 'ann') {
+        setPathInput(document.getElementById('json-select'), browseState.path + '/' + f);
+        closeBrowser();
+      }
+    };
+    box.appendChild(el);
+  }
+  if (!browseState.dirs.length && !browseState.files.length) {
+    const el = document.createElement('div');
+    el.textContent = '(空)';
+    box.appendChild(el);
+  }
+}
+
+document.getElementById('prev').onclick = () => stepImage(-1);
+document.getElementById('next').onclick = () => stepImage(1);
+document.getElementById('add').onclick = toggleAdd;
+document.getElementById('del').onclick = delSelected;
+document.getElementById('save').onclick = () => save(true);
+document.getElementById('gt-head').onclick = () => {
+  const panel = document.getElementById('gt-panel');
+  panel.classList.toggle('collapsed');
+  document.getElementById('gt-toggle').textContent =
+    panel.classList.contains('collapsed') ? '▸' : '▾';
+};
+document.getElementById('pred-head').onclick = () => {
+  const panel = document.getElementById('pred-panel');
+  panel.classList.toggle('collapsed');
+  document.getElementById('pred-toggle').textContent =
+    panel.classList.contains('collapsed') ? '▸' : '▾';
+};
+document.getElementById('show-gt').onchange = () => { draw(); updateStatus(); };
+document.getElementById('show-gt-pts').onchange = () => { draw(); };
+document.getElementById('show-pred').onchange = () => {
+  if (document.getElementById('show-pred').checked) {
+    if (!predictions.length && !predLoading) loadPredictions();
+    else { draw(); updateStatus(); updatePredButton(); }
+  } else {
+    predSel = -1;
+    draw(); updateStatus(); updatePredButton();
+  }
+};
+document.getElementById('show-pred-pts').onchange = () => { draw(); };
+document.getElementById('pred-to-ann').onclick = () => predToAnn(false);
+document.getElementById('pred-to-ann-kp').onclick = () => predToAnn(true);
+document.getElementById('all-pred-to-ann').onclick = () => allPredsToAnn(false);
+document.getElementById('all-pred-to-ann-kp').onclick = () => allPredsToAnn(true);
+document.getElementById('search').oninput = onSearchInput;
+document.querySelectorAll('.flag-filter').forEach(cb => cb.onchange = onFilterChanged);
+document.getElementById('filter-mode').onchange = onFilterChanged;
+document.getElementById('filter-clear').onclick = () => {
+  document.querySelectorAll('.flag-filter').forEach(cb => cb.checked = false);
+  resetSizeFilters();
+  document.getElementById('pd-enable').checked = false;
+  onFilterChanged();
+};
+['a'].forEach(p => {
+  document.getElementById(p + '-min').addEventListener('input',
+    () => onSizeInput(p, true));
+  document.getElementById(p + '-max').addEventListener('input',
+    () => onSizeInput(p, false));
+});
+document.getElementById('a-min-num').addEventListener('change',
+  () => onAreaNumInput(true));
+document.getElementById('a-max-num').addEventListener('change',
+  () => onAreaNumInput(false));
+document.getElementById('pd-enable').onchange = () => {
+  // 每次重新勾选都拉取最新的预推理对比结果
+  onPdFilterChanged(document.getElementById('pd-enable').checked);
+};
+document.getElementById('pd-info').onclick = refreshPdMetrics;
+document.getElementById('pd-refresh').onclick = refreshPdMetrics;
+document.getElementById('full-infer').onclick = startFullInfer;
+document.getElementById('pd-metric').onchange = () => {
+  const cfg = pdMetricCfg(document.getElementById('pd-metric').value);
+  const loEl = document.getElementById('pd-min');
+  const hiEl = document.getElementById('pd-max');
+  // 先更新范围属性再设值，避免被旧 max 截断
+  for (const el of [loEl, hiEl]) {
+    el.min = cfg.min; el.max = cfg.max; el.step = cfg.step;
+  }
+  loEl.value = cfg.min;
+  hiEl.value = cfg.max;
+  syncPdControl();
+  if (pdFilterState().active) onPdFilterChanged(false);
+};
+function onPdRangeInput(isMin) {
+  const loEl = document.getElementById('pd-min');
+  const hiEl = document.getElementById('pd-max');
+  if (isMin && +loEl.value > +hiEl.value) loEl.value = hiEl.value;
+  if (!isMin && +hiEl.value < +loEl.value) hiEl.value = loEl.value;
+  loEl.style.zIndex = isMin ? 3 : 2;
+  hiEl.style.zIndex = isMin ? 2 : 3;
+  syncPdControl();
+  if (!pdFilterState().active) return;
+  if (pdRaf) return;
+  pdRaf = requestAnimationFrame(() => {
+    pdRaf = null;
+    applyPdFilterChange();
+  });
+}
+document.getElementById('pd-min').addEventListener('input', () => onPdRangeInput(true));
+document.getElementById('pd-max').addEventListener('input', () => onPdRangeInput(false));
+document.getElementById('pd-min').style.zIndex = 3;
+document.getElementById('pd-max').style.zIndex = 2;
+syncPdControl();
+document.getElementById('usable').onchange = () => { updateStatus(); save(); };
+document.getElementById('list').addEventListener('scroll', () => {
+  if (listScrollRaf) return;
+  listScrollRaf = requestAnimationFrame(() => {
+    listScrollRaf = null;
+    renderVisibleRows();
+  });
+});
+document.getElementById('zoom-in').onclick = () => setZoom(zoom * 1.25);
+document.getElementById('zoom-out').onclick = () => setZoom(zoom / 1.25);
+document.getElementById('zoom-fit').onclick = resetView;
+document.getElementById('kp-center').onclick = kpCenter;
+document.getElementById('images-browse').onclick = () => openBrowser('images');
+document.getElementById('open-btn').onclick = openDataset;
+function baseName(p) {
+  if (!p) return '';
+  const s = String(p).replace(/[\\/]+$/, '');
+  const i = Math.max(s.lastIndexOf('/'), s.lastIndexOf('\\'));
+  return i >= 0 ? s.slice(i + 1) : s;
+}
+function setPathInput(input, fullPath) {
+  if (!input) return;
+  const full = fullPath || '';
+  input.dataset.fullPath = full;
+  input.dataset.editing = '';
+  input.value = baseName(full);
+  input.title = full;
+}
+function getPathInput(input) {
+  if (!input) return '';
+  const v = input.value.trim();
+  const full = input.dataset.fullPath || '';
+  if (input.dataset.editing !== '1' && full && v === baseName(full)) return full;
+  if (v.startsWith('/') || /^[A-Za-z]:[\\/]/.test(v)) return v;
+  return v;
+}
+function bindPathDropdown(inputId, btnId, menuId, onChange) {
+  const input = document.getElementById(inputId);
+  const btn = document.getElementById(btnId);
+  const menu = document.getElementById(menuId);
+  if (!input || !menu) return;
+  const filter = () => {
+    const editing = input.dataset.editing === '1';
+    const q = editing ? input.value.trim().toLowerCase() : '';
+    let any = false;
+    menu.querySelectorAll('.dd-item').forEach(el => {
+      const v = (el.dataset.value || '').toLowerCase();
+      const visible = !q || v.includes(q);
+      el.style.display = visible ? '' : 'none';
+      if (visible) any = true;
+    });
+    if (!any) menu.querySelectorAll('.dd-item').forEach(el => {
+      el.style.display = '';
+    });
+  };
+  const show = () => {
+    document.querySelectorAll('.dropdown-list.show').forEach(m => {
+      if (m !== menu) m.classList.remove('show');
+    });
+    filter();
+    menu.classList.add('show');
+  };
+  const hide = () => menu.classList.remove('show');
+  input.addEventListener('focus', () => {
+    // 显示时只显示 basename，聚焦后展开完整候选（不把完整路径填回输入框）
+    show();
+  });
+  input.addEventListener('click', show);
+  input.addEventListener('input', () => {
+    input.dataset.editing = '1';
+    show();
+  });
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Escape') hide();
+    else if (e.key === 'Enter') {
+      const full = getPathInput(input);
+      setPathInput(input, full);
+      hide();
+      if (onChange) onChange(full);
+    }
+  });
+  if (btn) btn.addEventListener('click', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    show();
+  });
+  input.addEventListener('change', () => {
+    const full = getPathInput(input);
+    setPathInput(input, full);
+    hide();
+    if (onChange) onChange(full);
+  });
+  document.addEventListener('mousedown', e => {
+    if (!menu.contains(e.target) && e.target !== input && e.target !== btn) {
+      hide();
+    }
+  });
+}
+bindPathDropdown('json-select', 'json-dropdown', 'json-menu',
+  v => { if (curDataset && curSplit) openRegistry(curDataset, curSplit, v); });
+bindPathDropdown('images-path', 'images-dropdown', 'images-menu', null);
+document.getElementById('dataset-select').onchange = e => {
+  const name = e.target.value;
+  const ds = datasets.find(d => d.name === name);
+  if (ds && ds.splits.length) openRegistry(name, ds.splits[0].split);
+};
+
+document.getElementById('browse-up').onclick = () => browseTo(browseState.parent);
+document.getElementById('browse-select').onclick = () => {
+  if (browseMode === 'images') {
+    const input = document.getElementById('images-path');
+    setPathInput(input, browseState.path);
+    closeBrowser();
+  } else {
+    alert('请点击列表中的 .json 标注文件');
+  }
+};
+document.getElementById('images-path').addEventListener('input', () => {});
+document.getElementById('browse-cancel').onclick = closeBrowser;
+
+function openHelp() {
+  document.getElementById('help-modal').style.display = 'flex';
+}
+function closeHelp() {
+  document.getElementById('help-modal').style.display = 'none';
+}
+document.getElementById('help-btn').onclick = openHelp;
+document.getElementById('help-close').onclick = closeHelp;
+document.getElementById('help-modal').addEventListener('click', e => {
+  if (e.target.id === 'help-modal') closeHelp();
+});
+
+window.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  const k = e.key.toLowerCase();
+  const helpModal = document.getElementById('help-modal');
+  if (helpModal.style.display !== 'none') {
+    if (k === 'escape' || k === 'h') closeHelp();
+    e.preventDefault();
+    return;
+  }
+  if (k === 'h') { openHelp(); e.preventDefault(); return; }
+  if (k === 'a' || e.key === 'ArrowLeft') stepImage(-1);
+  else if (k === 'd' || e.key === 'ArrowRight') stepImage(1);
+  else if (k === 'n') toggleAdd();
+  else if (k === 's') save(true);
+  else if (k === 'delete' || k === 'backspace') delSelected();
+  else if (k === 'u') {
+    const cb = document.getElementById('usable');
+    cb.checked = !cb.checked;
+    updateStatus();
+    save();
+  }
+  else if (k === 'q') {
+    const btn = document.getElementById('pred-to-ann');
+    if (btn.disabled) return;
+    predToAnn(false);
+  }
+  else if (k === 'e') {
+    const btn = document.getElementById('pred-to-ann-kp');
+    if (btn.disabled) return;
+    predToAnn(true);
+  }
+  else if (k === 'w') {
+    const btn = document.getElementById('all-pred-to-ann');
+    if (btn.disabled) return;
+    allPredsToAnn(false);
+  }
+  else if (k === 'r') {
+    const btn = document.getElementById('all-pred-to-ann-kp');
+    if (btn.disabled) return;
+    allPredsToAnn(true);
+  }
+  else if (k === '+' || k === '=') setZoom(zoom * 1.25);
+  else if (k === '-' || k === '_') setZoom(zoom / 1.25);
+  else if (k === '0') resetView();
+  else return;
+  e.preventDefault();
+});
+
+function initPanelResizer(el, side) {
+  if (!el) return;
+  el.addEventListener('mousedown', e => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const panel = document.getElementById(side === 'left' ? 'left' : 'right');
+    const startW = panel.getBoundingClientRect().width;
+    el.classList.add('dragging');
+    const onMove = ev => {
+      const dx = ev.clientX - startX;
+      const w = Math.max(140, Math.min(600,
+        side === 'left' ? startW + dx : startW - dx));
+      panel.style.width = w + 'px';
+      resizeCanvas(); draw();
+    };
+    const onUp = () => {
+      el.classList.remove('dragging');
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  });
+}
+initPanelResizer(document.getElementById('left-resizer'), 'left');
+initPanelResizer(document.getElementById('right-resizer'), 'right');
+window.addEventListener('resize', () => { resizeCanvas(); draw(); renderVisibleRows(); });
+window.addEventListener('beforeunload', () => {
+  if (pendingSaves > 0 && navigator.sendBeacon) navigator.sendBeacon('/api/flush');
+});
+
+initDatasets();
+pollInferStatus();
+</script>
+</body>
+</html>

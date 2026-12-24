@@ -1,0 +1,28 @@
+# labeltool 依赖库清单（Python 3.11 环境测试）
+# 安装: pip install -r requirements.txt
+# 说明: 数据集文件和 Python 环境之外的代码都已在 labeltool/ 目录内；
+#       本文件只列出 pip 第三方库，标准库无需安装。
+
+# ---- Web 版标注工具核心（web_app.py / predictor.py / model / core）----
+torch>=2.0                         # 测试版本 2.15.0+cu132（GPU 推理需要 CUDA 版 torch）
+torchvision>=0.15                  # 测试版本 0.29.1+cu132；core/ops.py 用它加速 NMS，缺失时会退回纯 PyTorch NMS
+numpy>=1.24                        # 测试版本 1.26.4
+opencv-python>=4.5                 # 测试版本 4.11.0.86；无桌面环境可改用 opencv-python-headless
+
+# ---- 预计算/辅助脚本 ----
+tqdm                               # precompute_incomplete.py 进度条；测试版本 4.70.1
+
+# ---- 旧版桌面标注工具 label_tool.py（可选，Web 标注不用）----
+Pillow>=9.0                        # 测试版本 13.0.0（import PIL）
+# tkinter 属于 Python 标准库；Linux 下如果缺失需用系统包安装，例如:
+#   sudo apt install python3-tk
+
+# ---- 其余均为 Python 标准库，无需 pip 安装 ----
+# argparse, atexit, collections, concurrent.futures, errno, gzip, hashlib,
+# http.server, json, os, pathlib, re, shutil, signal, sqlite3, sys,
+# tempfile, threading, time, urllib.parse
+#
+# 系统依赖提示:
+# - opencv-python 在无图形界面的服务器上可能需要 libgl1 / libglib2.0-0 等系统库；
+#   安装 opencv-python-headless 可避免。
+# - labeltool 的 Web 版不依赖 ffmpeg、ultralytics 或 PyQt（ffmpeg/yolo 仅用于 yolo/ 目录下的视频推理脚本）。
