@@ -1,54 +1,95 @@
-# labeltool 人脸标注工具
+# labeltool — Face Annotation Tool
 
-## 发布时间
+[中文文档](README.zh-CN.md)
 
-首次提交：2026年12月24日（以当前 Git 记录为准）。
+## Release Date
 
-## 整体描述
+Initial release: **2026-12-24**.
 
-labeltool 是一个基于浏览器的人脸标注工具，用于查看和编辑 COCO JSON 格式的人脸框及 5 个关键点。
+## Overview
 
-主要功能：
+`labeltool` is a browser-based face annotation tool for viewing and editing face bounding boxes and five facial keypoints in COCO JSON format.
 
-- 新增、移动、缩放和删除人脸框，编辑关键点。
-- 根据模型预测辅助标注，筛选越界、强光、标注不全等图像。
-- 按文件名搜索、切换图像，并保存标注结果。
+Main features:
 
-## 环境和启动
+- Create, move, resize, and delete face bounding boxes.
+- Edit five facial keypoints by dragging them or entering coordinates.
+- Use SCRFD predictions to assist annotation.
+- Search images, filter difficult samples, and mark images as usable or unusable.
+- Save annotations back to COCO JSON with automatic `.bak` backups.
 
-### 环境要求
+## Environment and Startup
 
-- Python 3.11（项目测试环境）和浏览器。
-- 安装 `requirements.txt` 中的依赖；GPU 推理需要与 CUDA 匹配的 PyTorch。
-- 自备 COCO 标注 JSON 和对应图像。模型预测还需要匹配的 SCRFD 权重，数据集和权重未包含在仓库中。
+### Requirements
 
-### 启动方法
+- Python 3.11 and a modern web browser.
+- Dependencies listed in `requirements.txt`.
+- A CUDA-compatible PyTorch installation is required for GPU inference; CPU inference is also supported.
+- COCO annotation JSON and the corresponding image directory.
+- Matching SCRFD model weights are required for prediction features. Datasets and model weights are not included in this repository.
 
-在项目目录中执行，下面使用项目目录外的虚拟环境：
+### Install and run
+
+Run the following commands from the project directory. The virtual environment is created outside the project directory:
 
 ```bash
 python3.11 -m venv ../labeltool-venv
 source ../labeltool-venv/bin/activate
 python -m pip install -r requirements.txt
 
-# 将路径替换成实际的标注文件和图像目录
 python web_app.py \
   --ann /path/to/annotations.json \
   --images /path/to/images
 ```
 
-浏览器打开 [http://127.0.0.1:8000](http://127.0.0.1:8000)。默认写回输入的 JSON；可用 `--out /path/to/output.json` 指定输出文件，用 `--port 8001` 修改端口。
+Open <http://127.0.0.1:8000> in your browser.
 
-如需模型预测，可在启动命令中增加 `--predict-weights /path/to/weights.pth --predict-arch 10g`；模型规模须与权重匹配。没有可用权重时，预测功能不可用，仍可手动标注。
+To run the server in the background:
 
-## 标注格式
+```bash
+./run.sh              # port 8000
+./run.sh 8001         # use port 8001
+```
 
-使用 **COCO JSON 人脸检测框和 5 关键点格式**，示例：
+Command-line options:
+
+| Option | Description |
+|---|---|
+| `--ann` | COCO annotation JSON path |
+| `--images` | Image directory |
+| `--out` | Output JSON path; defaults to overwriting `--ann` |
+| `--port` | Server port; default is `8000` |
+| `--dataset` / `--split` | Select a registered dataset and split |
+| `--predict-weights` | SCRFD model weight path |
+| `--predict-arch` | SCRFD model architecture, such as `10g` |
+
+If the registered local datasets are available, the default dataset is `wider_face / train`. You can also enter a JSON path and an image directory directly in the top bar.
+
+Example with prediction weights:
+
+```bash
+python web_app.py \
+  --ann /path/to/annotations.json \
+  --images /path/to/images \
+  --predict-weights /path/to/epoch_077.pth \
+  --predict-arch 10g
+```
+
+The model architecture must match the weight file. Without valid weights, manual annotation still works, but prediction features are unavailable.
+
+## Annotation Format
+
+The tool reads and writes **COCO JSON with face bounding boxes and five facial keypoints**.
 
 ```json
 {
   "images": [
-    {"id": 1, "file_name": "000001.jpg", "width": 640, "height": 480}
+    {
+      "id": 1,
+      "file_name": "000001.jpg",
+      "width": 640,
+      "height": 480
+    }
   ],
   "annotations": [
     {
@@ -56,49 +97,141 @@ python web_app.py \
       "image_id": 1,
       "category_id": 1,
       "bbox": [100, 80, 200, 200],
-      "keypoints": [160, 140, 2, 240, 140, 2, 200, 180, 2,
-                    170, 220, 2, 230, 220, 2],
       "area": 40000,
+      "iscrowd": 0,
+      "segmentation": [],
+      "keypoints": [
+        160, 140, 2,
+        240, 140, 2,
+        200, 180, 2,
+        170, 220, 2,
+        230, 220, 2
+      ],
       "num_keypoints": 5
     }
   ],
   "categories": [
-    {"id": 1, "name": "face"}
+    {
+      "id": 1,
+      "name": "face",
+      "keypoints": [
+        "left_eye", "right_eye", "nose", "mouth_left", "mouth_right"
+      ]
+    }
   ]
 }
 ```
 
-- `images`：图像信息；`file_name` 需要能在图像目录中找到，支持子目录。
-- `annotations`：每个人脸一条记录，`image_id` 对应图像的 `id`。
-- `bbox`：`[x, y, width, height]`，使用原图的像素坐标。
-- `keypoints`：5 组 `[x, y, v]`，顺序为**左眼、右眼、鼻尖、左嘴角、右嘴角**，左右以观察图像的视角为准。
-- `v`：`2` 表示可见，`1` 表示遮挡或估计，`0` 表示未标注。没有关键点时仍需填写 15 个数，可全部写 `0`。
-- `area` 和 `num_keypoints` 在保存时自动更新。支持 `.jpg`、`.jpeg`、`.png`、`.bmp`、`.webp` 图像。
+### Required fields
 
-不直接支持 YOLO、VOC XML、labelme 等格式，也不编辑分割多边形。
+- `images[].id`, `file_name`, `width`, and `height` are required.
+- `file_name` must identify an image inside the selected image directory. Relative paths with subdirectories are supported.
+- Each face requires one `annotations[]` item. `image_id` must match an image `id`.
+- `bbox` is `[x, y, width, height]` in absolute pixel coordinates of the original image.
+- `keypoints` contains five `[x, y, v]` triplets, for a total of 15 numbers.
+- `area` and `num_keypoints` are recalculated automatically when saving.
+- `categories` is optional; if omitted, the tool uses category ID `1`.
+- `images[].usable` is optional and defaults to `true`. The tool writes `false` for images marked unusable.
 
-## 使用方法
+### Keypoint order and visibility
 
-1. 启动后，在顶部选择数据集和划分，或填写 JSON、图像目录并点击「打开」。
-2. 在左侧选择图像；点击已有标注框或列表中的标注进行编辑。
-3. 按 `N` 后拖动画框；拖动框或缩放手柄进行调整。新框的关键点默认为 `v=0`，在关键点面板勾选「有效」后变为 `v=1`，再拖动或输入坐标。
-4. 需要时查看模型预测，或使用左侧筛选条件查找需要检查的图像。
-5. **切换图片前按 `S` 保存**。默认覆盖输入 JSON；指定 `--out` 时写入输出路径。保存时若输出文件已存在，会备份为 `.json.bak` 并覆盖旧备份。
+The keypoint order uses the **viewer’s perspective**:
 
-### 快捷键
+| Index | Name | Location |
+|---:|---|---|
+| 0 | `left_eye` | Eye on the left side of the image |
+| 1 | `right_eye` | Eye on the right side of the image |
+| 2 | `nose` | Nose tip |
+| 3 | `mouth_left` | Mouth corner on the left side of the image |
+| 4 | `mouth_right` | Mouth corner on the right side of the image |
 
-| 快捷键                         | 功能                                                                  |
-| ------------------------------ | --------------------------------------------------------------------- |
-| `A` / `←`，`D` / `→` | 上一张 / 下一张                                                       |
-| `N`                          | 进入画框模式，拖拽新增标注                                            |
-| `Delete` / `Backspace`     | 删除选中标注；选中关键点时隐藏该点                                    |
-| `S`                          | 将当前及缓存的修改写入 JSON                                           |
-| `U`                          | 切换图像可用状态，并缓存修改                                          |
-| `Q` / `E`                  | 预测转标注：替换已有标注时，分别只更新框 / 同时更新框和可用的预测点   |
-| `W` / `R`                  | 全部预测转标注：分别保留已有点 / 使用可用的预测点，缓存后切换到下一张 |
-| `+` / `-`，`0`           | 放大 / 缩小，适应窗口                                                 |
-| `H`，`Esc`                 | 打开或关闭帮助，`Esc` 关闭帮助                                      |
+Visibility `v`:
 
-鼠标操作：拖动框时关键点随之移动；按住 `Alt` 或 `Shift` 拖动只移动框。拖动手柄缩放框，滚轮缩放视图，右键拖动平移视图。
+| Value | Meaning |
+|---:|---|
+| `2` | Visible |
+| `1` | Occluded or estimated, but annotated |
+| `0` | Not annotated; normally use `0, 0, 0` for the coordinates |
 
-> 普通编辑不会在切换图片时自动保存。`W` / `R` 以及只有一个预测框时的 `Q` / `E` 会自动缓存后切换图片，但缓存尚未写入 JSON；请按 `S` 保存。输入框或下拉框获得焦点时，单键快捷键不生效。
+Even a face without visible keypoints must contain 15 numbers in `keypoints`; all five points may be `[0, 0, 0]`.
+
+Supported image formats are `.jpg`, `.jpeg`, `.png`, `.bmp`, and `.webp`. YOLO `.txt`, VOC XML, labelme, CSV, and detection-only COCO files without `keypoints` are not supported. Polygon segmentation is not edited.
+
+## Usage
+
+1. Start the server and select a dataset/split, or enter a JSON path and image directory in the top bar.
+2. Select an image from the left panel. Click a bounding box or an annotation in the list to select it.
+3. Press `N` and drag on the canvas to create a box. A new box starts with all five keypoints set to `v=0`.
+4. Drag the box, resize handles, or colored keypoints. You can also edit keypoint coordinates in the right panel.
+5. Use prediction and filtering features when needed.
+6. Press `S` before changing images to save your work.
+
+### Editing annotations
+
+- Drag inside a box to move the box and its keypoints together.
+- Hold `Alt` or `Shift` while dragging to move only the box.
+- Select a box and drag one of its eight handles to resize it; keypoints do not move.
+- Drag a colored keypoint, or edit its `x` / `y` values in the right panel.
+- Enable a keypoint in the right panel to set `v=1`; if its coordinates are zero, it is initially placed at the box center.
+- The `Reset 5 points to box center` button places all five points at the box center with `v=1`.
+- Press `Delete` or `Backspace` to delete a selected annotation. If a keypoint is selected, the keypoint is hidden by setting `v=0` instead.
+- Use the `Usable` checkbox or press `U` to mark the current image usable or unusable.
+
+### Model predictions
+
+When an image is opened, SCRFD prediction is loaded automatically if valid weights are available. The default display threshold is `0.5`.
+
+- Orange dashed boxes are predictions without a matching GT box.
+- Blue dashed boxes are predictions matched to an existing GT box.
+- A yellow solid box is the selected prediction.
+- Click a prediction on the canvas or in the prediction list to select it.
+
+| Key | Action |
+|---|---|
+| `Q` | Convert prediction to annotation; when replacing an existing annotation, update only the box and keep existing keypoints |
+| `E` | Convert prediction to annotation; update the box and available predicted keypoints |
+| `W` | Convert all predictions, keep existing keypoints for matched GT boxes, then move to the next image |
+| `R` | Convert all predictions, use available predicted keypoints for matched GT boxes, then move to the next image |
+
+Predictions are matched to GT boxes when IoU is at least `0.3`. Unmatched predictions are added as new annotations. Prediction keypoints are written with `v=2`; points outside the image are written as `[0, 0, 0]` with `v=0`.
+
+### Search and filters
+
+The left panel supports:
+
+- File-name search.
+- Flags for out-of-bounds boxes/points, strong light, strong backlight, large angle, incomplete annotations, unusable images, and corrected images.
+- Filtering by bounding-box area percentage.
+- Filtering by prediction/GT difference using IoU, coordinate difference, or width/height difference.
+- `Any`, `All`, and `Exclude` matching modes.
+
+These flags are heuristic results calculated from annotations, image brightness, and model predictions; they are not manual labels.
+
+### Saving
+
+- Press `S` or click `Save` to write cached changes to COCO JSON.
+- Before writing, the existing output file is backed up as `.json.bak`; the previous backup is replaced.
+- The default output overwrites the input JSON. Use `--out` to write to another path.
+- Normal editing is not automatically written when switching images. `Q`, `E`, `W`, `R`, and `U` may update the server cache, but press `S` to write the changes to JSON.
+
+> When an input box or dropdown has focus, single-key shortcuts are disabled.
+
+### Keyboard and mouse shortcuts
+
+| Shortcut | Action |
+|---|---|
+| `A` / `Left Arrow` | Previous image |
+| `D` / `Right Arrow` | Next image |
+| `N` | Enter box-drawing mode and create an annotation by dragging |
+| `Delete` / `Backspace` | Delete the selected annotation, or hide the selected keypoint |
+| `S` | Save changes to COCO JSON |
+| `U` | Toggle image usability |
+| `Q` / `E` | Convert prediction to annotation |
+| `W` / `R` | Convert all predictions and move to the next image |
+| `+` / `-` | Zoom in / zoom out |
+| `0` | Fit the image to the window |
+| `H` | Open or close the help dialog |
+| `Esc` | Close the help dialog |
+| Mouse wheel | Zoom around the cursor |
+| Right mouse button + drag | Pan the view |
+| `Alt` / `Shift` + drag inside a box | Move only the box |
