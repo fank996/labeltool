@@ -2,6 +2,8 @@
 
 [English](README.md) · 中文
 
+![labeltool 标注界面](docs/labeltool-interface.png)
+
 ## 发布时间
 
 首次发布：**2026年12月24日**。

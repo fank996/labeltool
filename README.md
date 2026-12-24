@@ -2,6 +2,8 @@
 
 [中文文档](README.zh-CN.md)
 
+![labeltool annotation interface](docs/labeltool-interface.png)
+
 ## Release Date
 
 Initial release: **2026-12-24**.
