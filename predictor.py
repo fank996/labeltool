@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """labeltool 按需推理：给当前图片返回 SCRFD 预测框（10g 含 5 个关键点）。
 
-模型默认使用 10g 训练最佳权重
-scrfd_pytorch/log/10g/2026-12-23_192128/ckpt/epoch_077.pth（use_kps=True）。
+模型默认使用项目内 `weights/scrfd_10g_epoch_077.pth` 训练权重（use_kps=True）。
 有 CUDA 时优先在 GPU 上推理（可用环境变量 LABELTOOL_DEVICE=cpu 强制 CPU），
 首次请求时加载模型，之后复用；支持多张图一次 batch 推理、内存 LRU 缓存，
 以及磁盘 SQLite 预测缓存（precompute_predictions.py 可预先推理全部图像）。
@@ -36,8 +35,7 @@ import config as SF_CONFIG  # noqa: E402
 _MEAN_RGB = np.asarray(SF_CONFIG.MEAN, dtype=np.float32)
 _STD_RGB = np.asarray(SF_CONFIG.STD, dtype=np.float32)
 
-DEFAULT_WEIGHTS = (
-    HERE.parent / 'scrfd_pytorch/log/10g/2026-12-23_192128/ckpt/epoch_077.pth')
+DEFAULT_WEIGHTS = HERE / 'weights/scrfd_10g_epoch_077.pth'
 DEFAULT_ARCH = '10g'
 DEFAULT_SCORE_THR = 0.5          # 前端「显示预测」默认阈值
 INCOMPLETE_SCORE_THR = 0.5        # 判定「标注不全」使用的置信度阈值

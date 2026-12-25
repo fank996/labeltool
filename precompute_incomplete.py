@@ -45,8 +45,7 @@ from scrfd_eval import fast_get_bboxes  # noqa: E402
 _MEAN_RGB = np.asarray(SF_CONFIG.MEAN, dtype=np.float32)
 _STD_RGB = np.asarray(SF_CONFIG.STD, dtype=np.float32)
 
-DEFAULT_WEIGHTS = (
-    HERE.parent / 'scrfd_pytorch/log/10g/2026-12-23_192128/ckpt/epoch_077.pth')
+DEFAULT_WEIGHTS = HERE / 'weights/scrfd_10g_epoch_077.pth'
 DEFAULT_ARCH = '10g'
 
 

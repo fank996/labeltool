@@ -28,7 +28,7 @@ Main features:
 - Dependencies listed in `requirements.txt`.
 - A CUDA-compatible PyTorch installation is required for GPU inference; CPU inference is also supported.
 - COCO annotation JSON and the corresponding image directory.
-- Matching SCRFD model weights are required for prediction features. Datasets and model weights are not included in this repository.
+- This project uses `weights/scrfd_10g_epoch_077.pth` as its SCRFD model weight. Datasets are not included in this repository.
 
 ### Install and run
 
@@ -73,7 +73,7 @@ Example with prediction weights:
 python web_app.py \
   --ann /path/to/annotations.json \
   --images /path/to/images \
-  --predict-weights /path/to/epoch_077.pth \
+  --predict-weights weights/scrfd_10g_epoch_077.pth \
   --predict-arch 10g
 ```
 

@@ -1,4 +1,4 @@
-"""SCRFD 训练配置（支持 500m / 2.5g / 10g / 34g，当前训练默认 2.5g；34g 仅推理用）。
+"""SCRFD 配置（支持 500m / 2.5g / 10g / 34g，当前项目使用 10g；34g 仅推理用）。
 
 结构与损失参数对照 insightface/detection/scrfd 官方配置；
 训练超参当前按四数据集混合训练设置，改动前请同步 train.sh 与 README。
@@ -102,10 +102,10 @@ HEAD = dict(
 )
 
 # ---------------- 官方规模模型配置 ----------------
-# 用于加载 01weights/{500m,2.5g,10g}.pth 或同规模训练 ckpt
-# 默认规模与预训练权重必须匹配（当前使用 2.5g 官方预训练权重）
-ARCH = '2.5g'
-PRETRAINED = ROOT / '01weights/2.5g.pth'
+# 用于加载项目内 10g 模型权重
+# 默认规模与预训练权重必须匹配（当前使用 10g epoch_077 权重）
+ARCH = '10g'
+PRETRAINED = ROOT / 'weights/scrfd_10g_epoch_077.pth'
 
 MODELS = {
     '500m': dict(

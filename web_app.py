@@ -1367,7 +1367,7 @@ def main():
                         help='划分名（train/val/test），配合 --dataset 使用')
     parser.add_argument('--port', type=int, default=8000)
     parser.add_argument('--predict-weights', default=None,
-                        help='“显示预测”使用的模型权重，默认 10g epoch_077.pth')
+                        help='“显示预测”使用的模型权重，默认 weights/scrfd_10g_epoch_077.pth')
     parser.add_argument('--predict-arch', default=None,
                         help='预测模型规模，默认 10g')
     args = parser.parse_args()

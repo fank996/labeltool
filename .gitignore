@@ -11,6 +11,10 @@ __pycache__/
 *.sqlite
 *.db
 
+# 本项目随代码提供的模型权重
+!weights/
+!weights/*.pth
+
 # 编辑器与系统文件
 .vscode/
 .idea/

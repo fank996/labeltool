@@ -28,7 +28,7 @@
 - 安装 `requirements.txt` 中的依赖。
 - GPU 推理需要与 CUDA 匹配的 PyTorch；也支持 CPU 推理。
 - 准备 COCO 标注 JSON 和对应的图像目录。
-- 使用预测功能需要匹配的 SCRFD 模型权重；数据集和模型权重不包含在本仓库中。
+- 本项目统一使用 `weights/scrfd_10g_epoch_077.pth` 作为 SCRFD 模型权重；数据集不包含在本仓库中。
 
 ### 安装和启动
 
@@ -73,7 +73,7 @@ python web_app.py \
 python web_app.py \
   --ann /path/to/annotations.json \
   --images /path/to/images \
-  --predict-weights /path/to/epoch_077.pth \
+  --predict-weights weights/scrfd_10g_epoch_077.pth \
   --predict-arch 10g
 ```
 
