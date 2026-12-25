@@ -166,7 +166,7 @@ Supported image formats are `.jpg`, `.jpeg`, `.png`, `.bmp`, and `.webp`. YOLO `
 3. Press `N` and drag on the canvas to create a box. A new box starts with all five keypoints set to `v=0`.
 4. Drag the box, resize handles, or colored keypoints. You can also edit keypoint coordinates in the right panel.
 5. Use prediction and filtering features when needed.
-6. Press `S` before changing images to save your work.
+6. Press `S` to write all edited images to COCO JSON. Switching images caches the current image's edits automatically.
 
 ### Editing annotations
 
@@ -195,14 +195,14 @@ When an image is opened, SCRFD prediction is loaded automatically if valid weigh
 | `W` | Convert all predictions, keep existing keypoints for matched GT boxes, then move to the next image |
 | `R` | Convert all predictions, use available predicted keypoints for matched GT boxes, then move to the next image |
 
-Predictions are matched to GT boxes when IoU is at least `0.3`. Unmatched predictions are added as new annotations. Prediction keypoints are written with `v=2`; points outside the image are written as `[0, 0, 0]` with `v=0`.
+Predictions are matched to GT boxes when IoU is at least `0.45`. The same IoU threshold is used for the `incomplete` and `wrong` checks. Unmatched predictions are added as new annotations. Prediction keypoints are written with `v=2`; points outside the image are written as `[0, 0, 0]` with `v=0`.
 
 ### Search and filters
 
 The left panel supports:
 
 - File-name search.
-- Flags for out-of-bounds boxes/points, strong light, strong backlight, large angle, incomplete annotations, unusable images, and corrected images.
+- Flags for out-of-bounds boxes/points, strong light, strong backlight, large angle, incomplete annotations, unusable images, and corrected images. An image with no annotations is also flagged as incomplete.
 - Filtering by bounding-box area percentage.
 - Filtering by prediction/GT difference using IoU, coordinate difference, or width/height difference.
 - `Any`, `All`, and `Exclude` matching modes.
@@ -214,7 +214,7 @@ These flags are heuristic results calculated from annotations, image brightness,
 - Press `S` or click `Save` to write cached changes to COCO JSON.
 - Before writing, the existing output file is backed up as `.json.bak`; the previous backup is replaced.
 - The default output overwrites the input JSON. Use `--out` to write to another path.
-- Normal editing is not automatically written when switching images. `Q`, `E`, `W`, `R`, and `U` may update the server cache, but press `S` to write the changes to JSON.
+- Switching images automatically caches the current image's unsaved edits on the server. `Q`, `E`, `W`, `R`, and `U` also update the cache. Press `S` to write all cached edits to JSON.
 
 > When an input box or dropdown has focus, single-key shortcuts are disabled.
 
@@ -232,6 +232,7 @@ These flags are heuristic results calculated from annotations, image brightness,
 | `W` / `R` | Convert all predictions and move to the next image |
 | `+` / `-` | Zoom in / zoom out |
 | `0` | Fit the image to the window |
+| `V` | Toggle the selected face box's five keypoint visibility values: first set them to `v=0`, press again to restore the previous values |
 | `H` | Open or close the help dialog |
 | `Esc` | Close the help dialog |
 | Mouse wheel | Zoom around the cursor |

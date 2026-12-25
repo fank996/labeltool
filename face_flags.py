@@ -13,7 +13,8 @@
     strong_backlight 背景平均亮度 - 人脸平均亮度 >= backlight_diff，
                      且背景很亮像素占比 >= backlight_bg_frac
     incomplete       模型检测到的未标注人脸（检测置信度 >= incomplete_score，
-                     与所有已有标注框 IoU < incomplete_iou）
+                     与所有已有标注框 IoU < incomplete_iou；当前为统一匹配阈值 0.45），
+                     或图像没有任何标注框
     wrong            错误标注：某个已有标注框在模型检测结果中找不到对应人脸
                      （检测置信度 >= wrong_score 且与标注框 IoU >= wrong_iou 才认为确认）
 
@@ -43,9 +44,9 @@ THRESHOLDS = dict(
     backlight_diff=40.0,
     backlight_bg_frac=0.05,
     incomplete_score=0.5,
-    incomplete_iou=0.5,
+    incomplete_iou=0.45,
     wrong_score=0.3,
-    wrong_iou=0.3,
+    wrong_iou=0.45,
 )
 
 FLAG_KEYS = ('oob', 'large_angle', 'strong_light', 'strong_backlight',
@@ -151,6 +152,9 @@ def compute_image_flags(im, anns, gray, th=None):
     W, H = float(im['width']), float(im['height'])
     ann_flags = {}
     img_flags = {k: False for k in FLAG_KEYS}
+    if not anns:
+        # 没有任何标注框的图像视为标注不全
+        img_flags['incomplete'] = True
 
     total_sum = total_count = total_bright = None
     ih = iw = 0

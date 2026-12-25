@@ -39,8 +39,9 @@ DEFAULT_WEIGHTS = HERE / 'weights/scrfd_10g_epoch_077.pth'
 DEFAULT_ARCH = '10g'
 DEFAULT_SCORE_THR = 0.5          # 前端「显示预测」默认阈值
 INCOMPLETE_SCORE_THR = 0.5        # 判定「标注不全」使用的置信度阈值
-INCOMPLETE_IOU_THR = 0.5          # 判定「标注不全」使用的 IoU 阈值（与所有 GT IoU < 该值）
-LOW_SCORE_THR = 0.3               # 保存后重算 wrong/incomplete 用的最低阈值
+PRED_GT_IOU_THR = 0.45            # 预测框与 GT 的统一匹配 IoU 阈值
+INCOMPLETE_IOU_THR = PRED_GT_IOU_THR  # 兼容旧调用；匹配统一使用 PRED_GT_IOU_THR
+LOW_SCORE_THR = 0.3               # 保存后重算 wrong/incomplete 用的最低置信度
 
 DB_PATH = HERE / 'cache' / 'predictions.sqlite'
 

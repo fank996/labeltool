@@ -3,9 +3,10 @@
 
 含义:
     - 标注不全：检测置信度 >= --score-thr（默认 0.5）的框，与所有已有标注框
-      IoU 都 < --iou-thr（默认 0.5） -> image.flags.incomplete = True；
+      IoU 都 < --iou-thr（默认 0.45），或图像没有任何标注框
+      -> image.flags.incomplete = True；
     - 错误标注：已有标注框找不到对应预测（检测置信度 >= --wrong-score-thr
-      默认 0.3 且 IoU >= --wrong-iou-thr 默认 0.3） -> annotation.flags.wrong = True。
+      默认 0.3 且 IoU >= --wrong-iou-thr 默认 0.45） -> annotation.flags.wrong = True。
 
 结果合并进 face_flags 的缓存文件，不会改动原始 COCO 标注。
 
@@ -171,7 +172,7 @@ def process_split(sp, model, args):
                     if pre is None:
                         iid = str(task[0]['id'])
                         images_flags.setdefault(iid, {}).setdefault(
-                            'flags', {})['incomplete'] = False
+                            'flags', {})['incomplete'] = not task[1]
                         continue
                     t, ws, hs, nw, nh = pre
                     tensors.append(t)
@@ -199,13 +200,13 @@ def process_split(sp, model, args):
                     gt = np.asarray(gt, np.float32).reshape(-1, 4)
                     dets_inc = (dets[dets[:, 4] >= args.score_thr]
                                 if len(dets) else dets.reshape(-1, 5))
-                    if len(dets_inc):
+                    if len(gt) == 0:
+                        # 图像没有任何标注框，也视为标注不全
+                        incomplete = True
+                    elif len(dets_inc):
                         n_detected_images += 1
                         ious = iou_boxes(dets_inc[:, :4], gt)
-                        if len(gt) > 0:
-                            matched = ious.max(axis=1) >= args.iou_thr
-                        else:
-                            matched = np.zeros(len(dets_inc), bool)
+                        matched = ious.max(axis=1) >= args.iou_thr
                         incomplete = bool((~matched).any())
                     else:
                         incomplete = False
@@ -264,9 +265,11 @@ def main():
     parser.add_argument('--batch-size', type=int, default=16)
     parser.add_argument('--input-size', type=int, default=640)
     parser.add_argument('--score-thr', type=float, default=0.5)
-    parser.add_argument('--iou-thr', type=float, default=0.5)
+    parser.add_argument('--iou-thr', type=float,
+                        default=face_flags.THRESHOLDS['incomplete_iou'])
     parser.add_argument('--wrong-score-thr', type=float, default=0.3)
-    parser.add_argument('--wrong-iou-thr', type=float, default=0.3)
+    parser.add_argument('--wrong-iou-thr', type=float,
+                        default=face_flags.THRESHOLDS['wrong_iou'])
     parser.add_argument('--workers', type=int, default=8)
     parser.add_argument('--datasets', default='',
                         help='只处理指定数据集名称（逗号分隔），默认全部')

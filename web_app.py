@@ -293,9 +293,13 @@ def _gt_boxes_xyxy(anns):
 
 
 def _verification_sig(anns):
-    """仅由 GT 框决定的验证签名，GT 框不变时无需重算验证标记。"""
+    """由 GT 框和验证阈值组成的签名，阈值或 GT 变化时重新计算标记。"""
     boxes = sorted(_gt_boxes_xyxy(anns))
-    return ';'.join('%.2f,%.2f,%.2f,%.2f' % b for b in boxes)
+    prefix = ('v3|inc-score=%.3f|match-iou=%.3f|wrong-score=%.3f|empty=incomplete;' % (
+        predictor.INCOMPLETE_SCORE_THR,
+        predictor.PRED_GT_IOU_THR,
+        predictor.LOW_SCORE_THR))
+    return prefix + ';'.join('%.2f,%.2f,%.2f,%.2f' % b for b in boxes)
 
 
 def _apply_verification(entry, anns, objs):
@@ -315,17 +319,20 @@ def _apply_verification(entry, anns, objs):
             continue
         preds.append((sc, box))
 
-    dets_inc = [b for sc, b in preds if sc >= 0.5]
-    if dets_inc:
-        if gt:
-            incomplete = any(
-                max(_iou_xyxy(b, g) for g in gt) < 0.5 for b in dets_inc)
-        else:
-            incomplete = True
+    dets_inc = [b for sc, b in preds
+                if sc >= predictor.INCOMPLETE_SCORE_THR]
+    if not gt:
+        # 图像没有任何标注框，也视为标注不全
+        incomplete = True
+    elif dets_inc:
+        incomplete = any(
+            max(_iou_xyxy(b, g) for g in gt) < predictor.PRED_GT_IOU_THR
+            for b in dets_inc)
     else:
         incomplete = False
 
-    dets_wrong = [b for sc, b in preds if sc >= 0.3]
+    dets_wrong = [b for sc, b in preds
+                  if sc >= predictor.LOW_SCORE_THR]
     entry.setdefault('flags', {})['incomplete'] = bool(incomplete)
     wrong_any = False
     ann_entries = entry.setdefault('anns', {})
@@ -334,7 +341,8 @@ def _apply_verification(entry, anns, objs):
         if not gb:
             continue
         g = gb[0]
-        matched = any(_iou_xyxy(b, g) >= 0.3 for b in dets_wrong)
+        matched = any(_iou_xyxy(b, g) >= predictor.PRED_GT_IOU_THR
+                      for b in dets_wrong)
         is_wrong = not matched
         ann_entries.setdefault(str(a['id']), {})['wrong'] = bool(is_wrong)
         if is_wrong:
@@ -592,14 +600,27 @@ class State:
         """
         cache_verified = face_flags.cache_is_verified(self.ann_path)
         to_compute = []
+        changed_empty = False
         for i, im in enumerate(self.images):
             anns = self.anns_by_img.get(im['id']) or []
             sig = _verification_sig(anns)
             entry = self.flags_by_img.get(im['id'])
-            if not isinstance(entry, dict):
+            created = not isinstance(entry, dict)
+            if created:
                 entry = {'flags': {k: False for k in face_flags.FLAG_KEYS},
                          'anns': {}}
                 self.flags_by_img[im['id']] = entry
+            if not anns:
+                # 没有任何标注框的图像直接视为标注不全（不依赖模型预测）
+                flags = entry.setdefault('flags', {})
+                if created or not flags.get('incomplete') or flags.get('wrong'):
+                    changed_empty = True
+                flags['incomplete'] = True
+                flags['wrong'] = False
+                entry['verif_sig'] = sig
+                entry.pop('verif_missing_pred', None)
+                continue
+            if created:
                 to_compute.append((im, anns, sig, entry))
                 continue
             old_sig = entry.get('verif_sig')
@@ -615,6 +636,10 @@ class State:
                 to_compute.append((im, anns, sig, entry))
 
         if not to_compute:
+            if changed_empty:
+                face_flags.save_flags_cache(self.ann_path, self.flags_by_img,
+                                            verified=True)
+                self._list_json = None
             return dict(checked=0, updated=0, incomplete=0, wrong=0,
                         total=len(self.images))
         paths = []
@@ -642,7 +667,7 @@ class State:
                 n_inc += 1
             if wr:
                 n_wrong += 1
-        if updated or (to_compute and not cache_verified):
+        if updated or changed_empty or (to_compute and not cache_verified):
             face_flags.save_flags_cache(self.ann_path, self.flags_by_img,
                                         verified=True)
             self._list_json = None
@@ -761,9 +786,10 @@ class State:
                 pred_ok = False
                 if p is not None:
                     try:
-                        # 用低阈值检测：0.5 以上判“标注不全”，与所有 GT IoU < 0.5
+                        # 使用统一匹配阈值判断“标注不全”和“错误标注”。
                         preds = predictor.predict_image(
-                            p, score_thr=min(predictor.INCOMPLETE_SCORE_THR, 0.3))
+                            p, score_thr=min(predictor.INCOMPLETE_SCORE_THR,
+                                              predictor.LOW_SCORE_THR))
                         gt = []
                         for a in new_list:
                             x, y, w, h = a['bbox']
@@ -778,15 +804,15 @@ class State:
                             for det in dets_inc:
                                 bb = det['bbox']
                                 if not gt or max(
-                                        _iou_xyxy(bb, g) for g in gt) < predictor.INCOMPLETE_IOU_THR:
+                                        _iou_xyxy(bb, g) for g in gt) < predictor.PRED_GT_IOU_THR:
                                     unmatched = True
                                     break
                             incomplete = unmatched
                         for a, g in zip(new_list, gt):
                             matched = False
                             for det in preds:
-                                if (det['score'] >= 0.3 and
-                                        _iou_xyxy(det['bbox'], g) >= 0.3):
+                                if (det['score'] >= predictor.LOW_SCORE_THR and
+                                        _iou_xyxy(det['bbox'], g) >= predictor.PRED_GT_IOU_THR):
                                     matched = True
                                     break
                             wrong_map[str(a['id'])] = not matched
@@ -800,6 +826,9 @@ class State:
                         aid = str(a['id'])
                         wrong_map[aid] = bool(
                             old_anns.get(aid, {}).get('wrong', False))
+                if not new_list:
+                    # 标注全部删光后也属于标注不全
+                    incomplete = True
                 new_fl['flags']['incomplete'] = bool(incomplete)
                 new_ann_flags = new_fl.setdefault('anns', {})
                 for aid, wv in wrong_map.items():

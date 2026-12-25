@@ -295,7 +295,7 @@ main { flex: 1; position: relative; min-width: 0; }
       <label title="人脸过亮/过曝"><input type="checkbox" class="flag-filter" data-flag="strong_light"> 强光</label>
       <label title="背景明显亮于人脸"><input type="checkbox" class="flag-filter" data-flag="strong_backlight"> 强背光</label>
       <label title="5 点估算的偏转角度大"><input type="checkbox" class="flag-filter" data-flag="large_angle"> 大角度</label>
-      <label title="模型检测到的人脸多于已有标注（存在未标注人脸）"><input type="checkbox" class="flag-filter" data-flag="incomplete"> 标注不全</label>
+      <label title="模型检测到未标注人脸，或图像没有任何标注"><input type="checkbox" class="flag-filter" data-flag="incomplete"> 标注不全</label>
       <label title="显示被标记为不可用（usable=false）的图像"><input type="checkbox" class="flag-filter" data-flag="unusable"> 不可用</label>
       <label title="显示在标注工具中修改过 GT 的图像"><input type="checkbox" class="flag-filter" data-flag="corrected"> 已修正</label>
     </div>
@@ -444,10 +444,11 @@ R 全部预测转标注含关键点并下一张（匹配 GT 替换 bbox 和关�
 
 【保存与筛选】
 S 或「保存」按钮：把缓存修改一次性写入 COCO JSON
-Q / W / U 等自动保存只写缓存，按 S 或切换 / 关闭时才写入 JSON
+切换图片会自动缓存当前修改（含 Q / W / U 等），按 S 统一写入 COCO JSON
 预测-GT差异：勾选后可用双端滑块按 IoU / 坐标差 / 宽高差筛选
 「刷新」按最新 GT 和预推理结果更新指标
 已修正：修改过 GT 并保存的图片自动标记，可勾选筛选
+V 选中人脸后切换该框 5 个关键点的可见性：第一次设为 v=0，再按一次恢复原值
 H 打开 / 关闭本帮助 · Esc 关闭</div>
   </div>
 </div>
@@ -466,6 +467,8 @@ const FLAG_LABEL = {oob: '越界', strong_light: '强光',
   unusable: '不可用', corrected: '已修正'};
 const FLAG_CLASS = {oob: 'tag-oob', strong_light: 'tag-light',
   strong_backlight: 'tag-backlight', large_angle: 'tag-angle', incomplete: 'tag-incomplete'};
+const PRED_GT_IOU_THR = 0.45;  // 预测框与 GT 的统一匹配阈值
+const kpVisibilityBackups = new WeakMap();  // 暂存 V 键修改前的可见性
 let visibleCache = [];
 let visibleVersion = 0;
 let predictions = [];
@@ -474,6 +477,9 @@ let predError = '';
 let predSeq = 0;
 let predSel = -1;
 let predBusy = false;   // 单预测框自动保存/切换期间避免重复按 Q 连跳
+let showKpVisibility = false;  // V 键显示所有 GT 关键点的可见性状态
+let editDirty = false;  // 当前图片是否有尚未提交到服务端缓存的修改
+let loadSeq = 0;        // 防止快速切换图片时异步加载竞态
 let pendingSaves = 0;   // 已缓存但尚未写入 COCO JSON 的图片张数
 const PD_METRICS = {
   iou: {idx: 0, min: 0, max: 1, step: 0.01},
@@ -895,7 +901,7 @@ function boxIoU(a, b) {
 }
 function isPredUnmatched(p) {
   for (const o of objects) {
-    if (boxIoU(p.bbox, o.bbox) >= 0.3) return false;
+    if (boxIoU(p.bbox, o.bbox) >= PRED_GT_IOU_THR) return false;
   }
   return true;
 }
@@ -1147,7 +1153,7 @@ function applyPredToObject(target, p, newObj, withPoints=false) {
   }
 }
 function bestMatchingObject(p) {
-  let best = -1, bestIoU = 0.3;
+  let best = -1, bestIoU = PRED_GT_IOU_THR;
   objects.forEach((o, oi) => {
     const iou = boxIoU(p.bbox, o.bbox);
     if (iou >= bestIoU) { bestIoU = iou; best = oi; }
@@ -1166,6 +1172,7 @@ async function predToAnn(withPoints=false) {
       sel = objects.length - 1;
     }
     selKp = -1; predSel = -1;
+    editDirty = true;
     draw(); renderAnns(); updateStatus();
     if (predictions.length === 1) {
       predBusy = true;
@@ -1188,6 +1195,7 @@ async function predToAnn(withPoints=false) {
       sel = objects.length - 1;
     }
     selKp = -1; predSel = -1;
+    editDirty = true;
     draw(); renderAnns(); updateStatus();
     predBusy = true;
     const ok = await save();
@@ -1199,6 +1207,7 @@ async function predToAnn(withPoints=false) {
   if (!unmatched.length) return;
   unmatched.forEach(p => objects.push(predToObject(p)));
   sel = objects.length - 1; selKp = -1; predSel = -1;
+  editDirty = true;
   draw(); renderAnns(); updateStatus();
 }
 async function allPredsToAnn(withPoints=false) {
@@ -1206,7 +1215,7 @@ async function allPredsToAnn(withPoints=false) {
   const used = new Set();
   for (const p of predictions) {
     const newObj = predToObject(p);
-    let best = -1, bestIoU = 0.3;
+    let best = -1, bestIoU = PRED_GT_IOU_THR;
     objects.forEach((o, oi) => {
       if (used.has(oi)) return;
       const iou = boxIoU(p.bbox, o.bbox);
@@ -1221,6 +1230,7 @@ async function allPredsToAnn(withPoints=false) {
     }
   }
   sel = -1; selKp = -1; predSel = -1;
+  editDirty = true;
   draw(); renderAnns(); updateStatus();
   predBusy = true;
   updateAllPredButton();
@@ -1402,7 +1412,19 @@ function preloadAround() {
 
 async function loadImage(i) {
   if (!images.length) return;
-  idx = (i + images.length) % images.length;
+  const mySeq = ++loadSeq;
+  const target = (i + images.length) % images.length;
+  // 切换图片前，先把当前图片未保存的修改写入服务端缓存；
+  // 之后按 S 会把所有缓存过的修改一起写入 COCO JSON。
+  if (editDirty && img && images[idx]) {
+    const ok = await save();
+    if (mySeq !== loadSeq) return;
+    if (!ok) {
+      alert('当前图片保存失败，未切换: ' + images[idx].name);
+      return;
+    }
+  }
+  idx = target;
   const im = images[idx];
   const key = im.name + '@' + dataVersion;
   const cachedImg = preloadedImages.get(key);
@@ -1412,6 +1434,7 @@ async function loadImage(i) {
   }
   try { await img.decode(); }
   catch (e) {
+    if (mySeq !== loadSeq) return;
     if (cachedImg) {
       preloadedImages.delete(key);
       img = new Image();
@@ -1422,13 +1445,16 @@ async function loadImage(i) {
       alert('图像加载失败: ' + im.name); return;
     }
   }
+  if (mySeq !== loadSeq) return;
   let dataPromise = annCache.get(key);
   if (!dataPromise) {
     dataPromise = api('/api/ann?name=' + encodeURIComponent(im.name));
     annCache.set(key, dataPromise);
   }
   const data = await dataPromise;
+  if (mySeq !== loadSeq) return;
   objects = data.objects || [];
+  editDirty = false;
   if (data.corrected !== undefined) images[idx].corrected = !!data.corrected;
   predictions = []; predLoading = false; predError = ''; predSeq += 1; predSel = -1;
   document.getElementById('usable').checked = data.usable !== false;
@@ -1449,6 +1475,16 @@ function resizeCanvas() {
 
 function toDisp(x, y) { return [x * scale + ox, y * scale + oy]; }
 function toImg(sx, sy) { return [(sx - ox) / scale, (sy - oy) / scale]; }
+
+// v=0 且坐标为 0 的点没有实际位置，V 模式下临时放在框中心附近，便于点击恢复。
+function keypointDisplayPosition(o, p, j) {
+  if (p[2] > 0 || p[0] !== 0 || p[1] !== 0) return [p[0], p[1]];
+  const cx = (o.bbox[0] + o.bbox[2]) / 2;
+  const cy = (o.bbox[1] + o.bbox[3]) / 2;
+  const spread = Math.max(6 / Math.max(scale, 0.001), 4);
+  const offsets = [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]];
+  return [cx + offsets[j][0] * spread, cy + offsets[j][1] * spread];
+}
 
 const HANDLE_DEFS = [
   ['nw', 0, 0], ['n', 0.5, 0], ['ne', 1, 0],
@@ -1500,7 +1536,7 @@ function draw() {
   const showGTPts = document.getElementById('show-gt-pts').checked;
   const showPred = document.getElementById('show-pred').checked;
   const showPredPts = document.getElementById('show-pred-pts').checked;
-  if (showGT || showGTPts) {
+  if (showGT || showGTPts || showKpVisibility) {
     objects.forEach((o, oi) => {
       if (showGT) {
         const [x1, y1] = toDisp(o.bbox[0], o.bbox[1]);
@@ -1509,17 +1545,24 @@ function draw() {
         ctx.lineWidth = 2;
         ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
       }
-      if (!showGTPts) return;
-      // GT 关键点：实心圆 + 白色描边；选中标注时显示编号，避免点重叠时杂乱
-      const showNum = oi === sel;
-      (o.points || []).forEach(([x, y, v], j) => {
-        if (v <= 0) return;
-        const [px, py] = toDisp(x, y);
+      if (!showGTPts && !showKpVisibility) return;
+      // GT 关键点：V 开启时显示全部点，并用实心/空心区分可见性。
+      const showNum = oi === sel || showKpVisibility;
+      (o.points || []).forEach((p, j) => {
+        const [x, y, v] = p;
+        if (!showKpVisibility && v <= 0) return;
+        const [kx, ky] = keypointDisplayPosition(o, p, j);
+        const [px, py] = toDisp(kx, ky);
         const active = (oi === sel && j === selKp);
         ctx.beginPath();
-        ctx.arc(px, py, active ? 5.5 : 3.2, 0, Math.PI * 2);
-        ctx.fillStyle = KP[j]; ctx.fill();
-        ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke();
+        ctx.arc(px, py, active ? 5.5 : 3.8, 0, Math.PI * 2);
+        if (v > 0) {
+          ctx.fillStyle = KP[j]; ctx.fill();
+        } else {
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.45)'; ctx.fill();
+        }
+        ctx.strokeStyle = v > 0 ? '#fff' : KP[j];
+        ctx.lineWidth = v > 0 ? 1 : 2; ctx.stroke();
         if (active || showNum) {
           ctx.font = '11px sans-serif';
           ctx.fillStyle = '#000';
@@ -1669,8 +1712,8 @@ function updateKpEditor() {
     vi.title = '有效 (v>0)';
     xi.onfocus = () => { selKp = j; syncKpSelection(); draw(); updateStatus(); };
     yi.onfocus = () => { selKp = j; syncKpSelection(); draw(); updateStatus(); };
-    xi.oninput = () => { p[0] = parseFloat(xi.value) || 0; draw(); };
-    yi.oninput = () => { p[1] = parseFloat(yi.value) || 0; draw(); };
+    xi.oninput = () => { p[0] = parseFloat(xi.value) || 0; editDirty = true; draw(); };
+    yi.oninput = () => { p[1] = parseFloat(yi.value) || 0; editDirty = true; draw(); };
     vi.onchange = () => {
       if (vi.checked) {
         if (p[2] <= 0) p[2] = 1;
@@ -1683,6 +1726,7 @@ function updateKpEditor() {
       } else {
         p[2] = 0;
       }
+      editDirty = true;
       draw(); renderAnns(); updateStatus();
     };
     row.appendChild(xi);
@@ -1716,6 +1760,7 @@ function kpCenter() {
   const cx = (o.bbox[0] + o.bbox[2]) / 2;
   const cy = (o.bbox[1] + o.bbox[3]) / 2;
   o.points = [[cx, cy, 1], [cx, cy, 1], [cx, cy, 1], [cx, cy, 1], [cx, cy, 1]];
+  editDirty = true;
   draw(); updateKpEditor(); renderAnns(); updateStatus();
 }
 
@@ -1755,6 +1800,7 @@ function updateStatus() {
     txt += '\n选中标注: ' + extraF;
   }
   if (pendingSaves > 0) txt += '\n待写入 COCO: ' + pendingSaves + ' 张（按 S 保存）';
+  if (editDirty) txt += '\n当前图有未缓存修改（切换时自动缓存，按 S 写入）';
   if (document.getElementById('show-pred').checked) {
     if (predLoading) txt += '\n预测: 检测中…';
     else if (predError) txt += '\n预测: ' + predError;
@@ -1817,12 +1863,13 @@ cv.addEventListener('mousedown', e => {
   for (let oi = objects.length - 1; oi >= 0; oi--) {
     const pts = objects[oi].points || [];
     for (let j = 0; j < pts.length; j++) {
-      const [kx, ky, v] = pts[j];
-      if (v <= 0) continue;
+      const p = pts[j];
+      const [kx, ky] = keypointDisplayPosition(objects[oi], p, j);
+      if (p[2] <= 0 && !showKpVisibility) continue;
       const [px, py] = toDisp(kx, ky);
       if (Math.abs(px - sx) <= 8 && Math.abs(py - sy) <= 8) {
         sel = oi; selKp = j;
-        drag = {mode: 'point', oi, j};
+        drag = {mode: 'point', oi, j, startS: [sx, sy], moved: false};
         draw(); renderAnns(); updateStatus(); return;
       }
     }
@@ -1870,7 +1917,7 @@ cv.addEventListener('mousedown', e => {
     });
     if (bestPi >= 0) {
       predSel = bestPi;
-      let best = -1, bestIoU = 0.3;
+      let best = -1, bestIoU = PRED_GT_IOU_THR;
       objects.forEach((o, oi) => {
         const iou = boxIoU(predictions[bestPi].bbox, o.bbox);
         if (iou >= bestIoU) { bestIoU = iou; best = oi; }
@@ -1930,8 +1977,14 @@ cv.addEventListener('mousemove', e => {
     scheduleDraw(); updateStatus();
   } else if (drag.mode === 'point') {
     const p = objects[drag.oi].points[drag.j];
-    p[0] = Math.min(Math.max(x, 0), img.naturalWidth);
-    p[1] = Math.min(Math.max(y, 0), img.naturalHeight);
+    if (Math.abs(sx - drag.startS[0]) > 2 ||
+        Math.abs(sy - drag.startS[1]) > 2) drag.moved = true;
+    if (drag.moved) {
+      p[0] = Math.min(Math.max(x, 0), img.naturalWidth);
+      p[1] = Math.min(Math.max(y, 0), img.naturalHeight);
+      // V 模式下拖动不可见点就是在修改该点的 v 值，恢复为可见。
+      if (p[2] <= 0) p[2] = 1;
+    }
     scheduleDraw(); syncKpInputs();
   } else if (drag.mode === 'box') {
     const o = objects[drag.oi];
@@ -1949,8 +2002,9 @@ cv.addEventListener('mousemove', e => {
 });
 
 cv.addEventListener('mouseup', () => {
-  if (drag && drag.mode === 'new') {
-    const [x0, y0] = drag.start, [x1, y1] = drag.cur;
+  const d = drag;
+  if (d && d.mode === 'new') {
+    const [x0, y0] = d.start, [x1, y1] = d.cur;
     const w = Math.abs(x1 - x0), h = Math.abs(y1 - y0);
     if (w >= 5 && h >= 5) {
       const x = Math.min(x0, x1), y = Math.min(y0, y1);
@@ -1960,10 +2014,23 @@ cv.addEventListener('mouseup', () => {
                     points: [[0, 0, 0], [0, 0, 0], [0, 0, 0],
                              [0, 0, 0], [0, 0, 0]]});
       sel = objects.length - 1; selKp = -1;
+      editDirty = true;
     }
     addMode = false;
     document.getElementById('add').classList.remove('active');
   }
+  if (d && d.mode === 'resize' && objects[d.oi]) {
+    const b = objects[d.oi].bbox, b0 = d.bbox0;
+    if (b.some((v, k) => Math.abs(v - b0[k]) > 1e-6)) editDirty = true;
+  }
+  if (d && d.mode === 'box' && objects[d.oi]) {
+    const o = objects[d.oi];
+    const movedBox = o.bbox.some((v, k) => Math.abs(v - d.bbox0[k]) > 1e-6);
+    const movedPts = JSON.stringify(o.points || []) !==
+                     JSON.stringify(d.pts0 || []);
+    if (movedBox || movedPts) editDirty = true;
+  }
+  if (d && d.mode === 'point' && d.moved) editDirty = true;
   drag = null; draw(); renderAnns(); updateStatus();
 });
 
@@ -1979,11 +2046,13 @@ function delSelected() {
       objects[sel].points[selKp]) {
     objects[sel].points[selKp][2] = 0;
     selKp = -1;
+    editDirty = true;
     draw(); updateKpEditor(); renderAnns(); updateStatus();
     return;
   }
   objects.splice(sel, 1);
   sel = -1; selKp = -1;
+  editDirty = true;
   draw(); renderAnns(); updateStatus();
 }
 
@@ -1992,10 +2061,12 @@ async function save(flush) {
   if (!img || !images.length) return false;
   const sm0 = document.getElementById('save-msg');
   if (flush && sm0) { sm0.textContent = '正在写入…'; sm0.style.color = '#8ec5ff'; }
-  const body = {name: images[idx].name, width: img.naturalWidth,
+  const savedName = images[idx].name;
+  const body = {name: savedName, width: img.naturalWidth,
                 height: img.naturalHeight, objects,
                 usable: document.getElementById('usable').checked,
                 flush: flush};
+  const sentSig = JSON.stringify({objects, usable: body.usable});
   let r;
   const req = () => api('/api/save', {
     method: 'POST',
@@ -2016,6 +2087,11 @@ async function save(flush) {
     }
   }
   if (r.ok) {
+    // 保存后若期间没有继续编辑，则清除未保存标记
+    if (images[idx] && images[idx].name === savedName &&
+        JSON.stringify({objects, usable: document.getElementById('usable').checked}) === sentSig) {
+      editDirty = false;
+    }
     annCache.delete(images[idx].name + '@' + dataVersion);
     images[idx].has_ann = objects.length > 0;
     images[idx].usable = body.usable;
@@ -2117,6 +2193,7 @@ function resetAfterOpen(info) {
   document.getElementById('pd-info').textContent = '';
   syncPdControl();
   idx = 0; objects = []; sel = -1; selKp = -1; drag = null; img = null;
+  editDirty = false; loadSeq += 1;
   addMode = false;
   document.getElementById('add').classList.remove('active');
   document.querySelectorAll('.flag-filter').forEach(cb => cb.checked = false);
@@ -2251,6 +2328,15 @@ async function openRegistry(datasetName, splitName, annPath) {
   const ds = datasets.find(d => d.name === datasetName);
   const spEntry = ds && ds.splits.find(s => s.split === splitName);
   if (!ds || !spEntry) return;
+  if (editDirty && img && images.length) {
+    switching = true;
+    const ok = await save();
+    if (!ok) {
+      switching = false;
+      alert('当前图片保存失败，未切换数据集');
+      return;
+    }
+  }
   const sel = document.getElementById('dataset-select');
   const prevInfo = curInfo;
   switching = true;
@@ -2336,6 +2422,10 @@ async function openDataset() {
   if (curDataset && curSplit) {
     body.dataset = curDataset;
     body.split = curSplit;
+  }
+  if (editDirty && img && images.length) {
+    const ok = await save();
+    if (!ok) { alert('当前图片保存失败，未打开'); return; }
   }
   const r = await api('/api/open', {
     method: 'POST',
@@ -2631,6 +2721,29 @@ window.addEventListener('keydown', e => {
     return;
   }
   if (k === 'h') { openHelp(); e.preventDefault(); return; }
+  if (k === 'v') {
+    // V 是可逆开关：第一次设为 v=0，第二次恢复按第一次之前的 v 值。
+    if (sel >= 0 && objects[sel]) {
+      const o = objects[sel];
+      if (!o.points) {
+        o.points = [[0, 0, 0], [0, 0, 0], [0, 0, 0],
+                    [0, 0, 0], [0, 0, 0]];
+      }
+      const backup = kpVisibilityBackups.get(o);
+      if (backup) {
+        o.points.forEach((p, j) => { p[2] = backup[j] ?? p[2]; });
+        kpVisibilityBackups.delete(o);
+      } else {
+        kpVisibilityBackups.set(o, o.points.map(p => p[2]));
+        o.points.forEach(p => { p[2] = 0; });
+      }
+      selKp = -1;
+      showKpVisibility = false;
+      editDirty = true;
+      draw(); renderAnns(); updateKpEditor(); updateStatus();
+    }
+    e.preventDefault(); return;
+  }
   if (k === 'a' || e.key === 'ArrowLeft') stepImage(-1);
   else if (k === 'd' || e.key === 'ArrowRight') stepImage(1);
   else if (k === 'n') toggleAdd();
@@ -2697,7 +2810,17 @@ initPanelResizer(document.getElementById('left-resizer'), 'left');
 initPanelResizer(document.getElementById('right-resizer'), 'right');
 window.addEventListener('resize', () => { resizeCanvas(); draw(); renderVisibleRows(); });
 window.addEventListener('beforeunload', () => {
-  if (pendingSaves > 0 && navigator.sendBeacon) navigator.sendBeacon('/api/flush');
+  if (!navigator.sendBeacon) return;
+  if (editDirty && img && images.length && images[idx]) {
+    const body = {name: images[idx].name, width: img.naturalWidth,
+                  height: img.naturalHeight, objects,
+                  usable: document.getElementById('usable').checked,
+                  flush: true};
+    navigator.sendBeacon('/api/save', new Blob([JSON.stringify(body)],
+                                               {type: 'application/json'}));
+  } else if (pendingSaves > 0) {
+    navigator.sendBeacon('/api/flush');
+  }
 });
 
 initDatasets();
