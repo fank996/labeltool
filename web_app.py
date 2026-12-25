@@ -368,6 +368,7 @@ class State:
         for im in self.images:
             im.setdefault('usable', True)
         self.by_name = {im['file_name']: im for im in self.images}
+        self.by_id = {im['id']: im for im in self.images}
         cats = data.get('categories') or [{'id': 1}]
         self.cat_id = cats[0]['id']
         self.next_id = max((a['id'] for a in data['annotations']), default=0) + 1
@@ -385,6 +386,7 @@ class State:
         cp = face_flags.cache_path(self.out_path)
         self.journal_path = cp.parent / (cp.stem + '.journal.jsonl')
         self._pending_ids = set()
+        self._pending_corrected = set()
         self._replay_journal()
         # 打开数据集/启动软件时自动刷新模型验证标记（标注不全/错误标注）
         try:
@@ -481,8 +483,13 @@ class State:
             if not self._pending_ids:
                 self._clear_journal_locked()
                 return False
+            for iid in self._pending_corrected:
+                im = self.by_id.get(iid)
+                if im is not None:
+                    im['corrected'] = True
             self._write_coco_locked()
             self._pending_ids.clear()
+            self._pending_corrected.clear()
             self._clear_journal_locked()
             return True
 
@@ -768,97 +775,36 @@ class State:
             self.anns_by_img[image_id] = new_list
             gt_changed = _ann_signature(new_list) != old_sig
             if gt_changed:
-                im['corrected'] = True
-            old_incomplete = bool(
-                (self.flags_by_img.get(image_id) or {}).get(
-                    'flags', {}).get('incomplete', False))
+                self._pending_corrected.add(image_id)
             # 立即让 /api/list 缓存失效，避免保存/刷新并发时读到旧列表
             self._list_json = None
 
-            # 重新计算当前图的筛选标记（保持当前会话内实时更新），
-            # 并用检测模型重新判断“标注不全”是否仍然成立。
-            try:
-                p = self.resolve_image(name)
-                gray = face_flags._load_reduced_gray(p) if p is not None else None
-                new_fl = face_flags.compute_image_flags(im, new_list, gray)
-                incomplete = old_incomplete
-                wrong_map = {}
-                pred_ok = False
-                if p is not None:
-                    try:
-                        # 使用统一匹配阈值判断“标注不全”和“错误标注”。
-                        preds = predictor.predict_image(
-                            p, score_thr=min(predictor.INCOMPLETE_SCORE_THR,
-                                              predictor.LOW_SCORE_THR))
-                        gt = []
-                        for a in new_list:
-                            x, y, w, h = a['bbox']
-                            gt.append([float(x), float(y),
-                                       float(x + w), float(y + h)])
-                        dets_inc = [d for d in preds
-                                    if d['score'] >= predictor.INCOMPLETE_SCORE_THR]
-                        if not dets_inc:
-                            incomplete = False
-                        else:
-                            unmatched = False
-                            for det in dets_inc:
-                                bb = det['bbox']
-                                if not gt or max(
-                                        _iou_xyxy(bb, g) for g in gt) < predictor.PRED_GT_IOU_THR:
-                                    unmatched = True
-                                    break
-                            incomplete = unmatched
-                        for a, g in zip(new_list, gt):
-                            matched = False
-                            for det in preds:
-                                if (det['score'] >= predictor.LOW_SCORE_THR and
-                                        _iou_xyxy(det['bbox'], g) >= predictor.PRED_GT_IOU_THR):
-                                    matched = True
-                                    break
-                            wrong_map[str(a['id'])] = not matched
-                        pred_ok = True
-                    except Exception:
-                        pass
-                if not pred_ok:
-                    old_anns = (self.flags_by_img.get(image_id) or {}).get(
-                        'anns', {})
-                    for a in new_list:
-                        aid = str(a['id'])
-                        wrong_map[aid] = bool(
-                            old_anns.get(aid, {}).get('wrong', False))
-                if not new_list:
-                    # 标注全部删光后也属于标注不全
-                    incomplete = True
-                new_fl['flags']['incomplete'] = bool(incomplete)
-                new_ann_flags = new_fl.setdefault('anns', {})
-                for aid, wv in wrong_map.items():
-                    new_ann_flags.setdefault(aid, {})['wrong'] = bool(wv)
-                new_fl['flags']['wrong'] = bool(any(wrong_map.values()))
-                if pred_ok:
-                    new_fl['verif_sig'] = _verification_sig(new_list)
-                self.flags_by_img[image_id] = new_fl
-                face_flags.set_incomplete_override(
-                    self.ann_path, image_id, bool(incomplete))
-                if pred_ok:
-                    face_flags.set_wrong_overrides(
-                        self.ann_path, image_id, wrong_map)
-            except Exception:
-                pass
-            try:
-                predictor.disk_delete_metric(name, self.ann_path)
-            except Exception:
-                pass
             if flush:
-                # 显式保存：把内存里所有待写入修改一次性序列化到 COCO JSON
+                # 显式保存：只有点击保存时，才为当前图以及所有已缓存修改的
+                # 图片重新计算筛选标记，然后一次性写入 COCO JSON。
+                pending = set(self._pending_ids) | {image_id}
+                for iid in pending:
+                    im_i = self.by_id.get(iid)
+                    if im_i is None:
+                        continue
+                    self._recompute_verification_for(
+                        iid, self.anns_by_img.get(iid, []), im_i)
+                for iid in self._pending_corrected:
+                    im_i = self.by_id.get(iid)
+                    if im_i is not None:
+                        im_i['corrected'] = True
                 self._write_coco_locked()
                 self._pending_ids.clear()
+                self._pending_corrected.clear()
                 self._clear_journal_locked()
                 flushed = True
             else:
-                # 快速保存：只更新内存 + 追加小 journal，不重写整个 JSON
-                self._append_journal_locked(name, im.get('usable', True),
-                                            new_list,
-                                            bool(im.get('corrected', False)))
+                # 快速保存：只更新内存 + 追加小 journal，不改筛选标记；
+                # 点击保存（S）后才更新筛选并写入 JSON。
+                self._append_journal_locked(
+                    name, im.get('usable', True), new_list,
+                    bool(im.get('corrected', False)) or
+                    image_id in self._pending_corrected)
                 self._pending_ids.add(image_id)
                 flushed = False
             self._list_json = None
@@ -869,6 +815,84 @@ class State:
                         pending=len(self._pending_ids),
                         flushed=flushed,
                         corrected=bool(im.get('corrected', False)))
+
+    def _recompute_verification_for(self, image_id, new_list, im):
+        """重新计算一张图的筛选标记（仅在显式保存时调用）。"""
+        name = im.get('file_name')
+        old_entry = self.flags_by_img.get(image_id) or {}
+        old_incomplete = bool(
+            (old_entry.get('flags') or {}).get('incomplete', False))
+        try:
+            p = self.resolve_image(name)
+            gray = face_flags._load_reduced_gray(p) if p is not None else None
+            new_fl = face_flags.compute_image_flags(im, new_list, gray)
+            incomplete = old_incomplete
+            wrong_map = {}
+            pred_ok = False
+            if p is not None:
+                try:
+                    # 使用统一匹配阈值判断“标注不全”和“错误标注”。
+                    preds = predictor.predict_image(
+                        p, score_thr=min(predictor.INCOMPLETE_SCORE_THR,
+                                          predictor.LOW_SCORE_THR))
+                    gt = []
+                    for a in new_list:
+                        x, y, w, h = a['bbox']
+                        gt.append([float(x), float(y),
+                                   float(x + w), float(y + h)])
+                    dets_inc = [d for d in preds
+                                if d['score'] >= predictor.INCOMPLETE_SCORE_THR]
+                    if not gt:
+                        incomplete = True
+                    elif not dets_inc:
+                        incomplete = False
+                    else:
+                        unmatched = False
+                        for det in dets_inc:
+                            bb = det['bbox']
+                            if max(_iou_xyxy(bb, g) for g in gt) < predictor.PRED_GT_IOU_THR:
+                                unmatched = True
+                                break
+                        incomplete = unmatched
+                    for a, g in zip(new_list, gt):
+                        matched = False
+                        for det in preds:
+                            if (det['score'] >= predictor.LOW_SCORE_THR and
+                                    _iou_xyxy(det['bbox'], g) >= predictor.PRED_GT_IOU_THR):
+                                matched = True
+                                break
+                        wrong_map[str(a['id'])] = not matched
+                    pred_ok = True
+                except Exception:
+                    pass
+            if not pred_ok:
+                old_anns = old_entry.get('anns', {})
+                for a in new_list:
+                    aid = str(a['id'])
+                    wrong_map[aid] = bool(
+                        old_anns.get(aid, {}).get('wrong', False))
+            if not new_list:
+                # 标注全部删光后也属于标注不全
+                incomplete = True
+            new_fl['flags']['incomplete'] = bool(incomplete)
+            new_ann_flags = new_fl.setdefault('anns', {})
+            for aid, wv in wrong_map.items():
+                new_ann_flags.setdefault(aid, {})['wrong'] = bool(wv)
+            new_fl['flags']['wrong'] = bool(any(wrong_map.values()))
+            if pred_ok:
+                new_fl['verif_sig'] = _verification_sig(new_list)
+            self.flags_by_img[image_id] = new_fl
+            face_flags.set_incomplete_override(
+                self.ann_path, image_id, bool(incomplete))
+            if pred_ok:
+                face_flags.set_wrong_overrides(
+                    self.ann_path, image_id, wrong_map)
+        except Exception:
+            pass
+        try:
+            predictor.disk_delete_metric(name, self.ann_path)
+        except Exception:
+            pass
 
 
 def browse_dir(path_str):

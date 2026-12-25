@@ -151,9 +151,11 @@ body { display: flex; flex-direction: column; }
   pointer-events: auto; width: 10px; height: 10px; border-radius: 50%;
   background: #0a84ff; border: 2px solid #fff; cursor: pointer;
   box-sizing: border-box; }
-#right #pred-to-ann, #right #all-pred-to-ann { width: 100%; padding: 6px;
-  font-size: 13px; }
-#right #pred-to-ann:disabled, #right #all-pred-to-ann:disabled {
+#right #pred-to-ann, #right #pred-to-ann-kp,
+#right #all-pred-to-ann, #right #all-pred-to-ann-kp { width: 100%;
+  padding: 6px; font-size: 13px; }
+#right #pred-to-ann:disabled, #right #pred-to-ann-kp:disabled,
+#right #all-pred-to-ann:disabled, #right #all-pred-to-ann-kp:disabled {
   opacity: 0.45; cursor: not-allowed; }
 #pred-panel { flex: 1; min-height: 0; display: flex; flex-direction: column;
   border-top: 1px solid #333; }
@@ -445,6 +447,7 @@ R 全部预测转标注含关键点并下一张（匹配 GT 替换 bbox 和关�
 【保存与筛选】
 S 或「保存」按钮：把缓存修改一次性写入 COCO JSON
 切换图片会自动缓存当前修改（含 Q / W / U 等），按 S 统一写入 COCO JSON
+标注不全等筛选项仅在按 S 保存后更新
 预测-GT差异：勾选后可用双端滑块按 IoU / 坐标差 / 宽高差筛选
 「刷新」按最新 GT 和预推理结果更新指标
 已修正：修改过 GT 并保存的图片自动标记，可勾选筛选
@@ -948,7 +951,8 @@ function updateAllPredButton() {
     if (!btn) continue;
     if (predLoading || predBusy) {
       btn.disabled = true;
-      btn.textContent = '全部预测转标注含点并下一张 (' + key + ')';
+      btn.textContent = '全部预测转标注' + (withKp ? '含点' : '') +
+                        '并下一张 (' + key + ')';
       continue;
     }
     const n = predictions.length;
@@ -2093,34 +2097,42 @@ async function save(flush) {
       editDirty = false;
     }
     annCache.delete(images[idx].name + '@' + dataVersion);
-    images[idx].has_ann = objects.length > 0;
-    images[idx].usable = body.usable;
-    if (r.corrected !== undefined) images[idx].corrected = !!r.corrected;
-    images[idx].boxes = objects.map(o => [
-      Math.round(o.bbox[2] - o.bbox[0]),
-      Math.round(o.bbox[3] - o.bbox[1])]);
     if (Array.isArray(r.ann_ids) && r.ann_ids.length === objects.length) {
       objects.forEach((o, i) => { o.id = r.ann_ids[i]; });
     }
-    if (r.flags) images[idx].flags = r.flags;
-    if (r.anns) {
-      objects.forEach(o => {
-        if (o.id !== undefined && r.anns[String(o.id)]) o.flags = r.anns[String(o.id)];
-      });
+    if (flush) {
+      // 只有显式保存（S / 保存）后才更新筛选标记（如标注不全、不可用）
+      images[idx].usable = body.usable;
+      images[idx].has_ann = objects.length > 0;
+      if (r.corrected !== undefined) images[idx].corrected = !!r.corrected;
+      images[idx].boxes = objects.map(o => [
+        Math.round(o.bbox[2] - o.bbox[0]),
+        Math.round(o.bbox[3] - o.bbox[1])]);
+      if (r.flags) images[idx].flags = r.flags;
+      if (r.anns) {
+        objects.forEach(o => {
+          if (o.id !== undefined && r.anns[String(o.id)]) o.flags = r.anns[String(o.id)];
+        });
+      }
+      if (pdMetrics) {
+        // 保存后立即用当前预测框和最新 GT 重算本图差异指标，
+        // 拖滑块时无需再等刷新接口
+        const preds = (predictions || [])
+          .filter(p => p.score > 0.5).map(p => p.bbox);
+        const pdm = computeBboxDiffMetrics(
+          objects.map(o => o.bbox), preds);
+        if (pdm) pdMetrics.set(images[idx].name, pdm);
+        else pdMetrics.delete(images[idx].name);
+      }
     }
     if (r.pending !== undefined) pendingSaves = r.pending;
-    if (pdMetrics) {
-      // 保存后立即用当前预测框和最新 GT 重算本图差异指标，
-      // 拖滑块时无需再等刷新接口
-      const preds = (predictions || [])
-        .filter(p => p.score > 0.5).map(p => p.bbox);
-      const pdm = computeBboxDiffMetrics(
-        objects.map(o => o.bbox), preds);
-      if (pdm) pdMetrics.set(images[idx].name, pdm);
-      else pdMetrics.delete(images[idx].name);
+    if (flush) {
+      // 刷新列表：其他已缓存修改的图片也在保存时一起更新筛选标记
+      await loadList();
+    } else {
+      recomputeVisible();
+      renderList();
     }
-    recomputeVisible();
-    renderList();
     renderAnns(); updateStatus();
     const sm = document.getElementById('save-msg');
     if (r.flushed) {

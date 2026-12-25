@@ -215,6 +215,7 @@ These flags are heuristic results calculated from annotations, image brightness,
 - Before writing, the existing output file is backed up as `.json.bak`; the previous backup is replaced.
 - The default output overwrites the input JSON. Use `--out` to write to another path.
 - Switching images automatically caches the current image's unsaved edits on the server. `Q`, `E`, `W`, `R`, and `U` also update the cache. Press `S` to write all cached edits to JSON.
+- Filter flags such as `incomplete` and the `usable` state are reflected in the filter/list only after saving with `S`, not during editing or image switching.
 
 > When an input box or dropdown has focus, single-key shortcuts are disabled.
 
