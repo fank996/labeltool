@@ -387,6 +387,7 @@ class State:
         self.journal_path = cp.parent / (cp.stem + '.journal.jsonl')
         self._pending_ids = set()
         self._pending_corrected = set()
+        self._pending_usable = {}
         self._replay_journal()
         # 打开数据集/启动软件时自动刷新模型验证标记（标注不全/错误标注）
         try:
@@ -417,9 +418,10 @@ class State:
                         continue
                     iid = im['id']
                     if 'usable' in rec:
-                        im['usable'] = bool(rec['usable'])
-                    if 'corrected' in rec:
-                        im['corrected'] = bool(rec['corrected'])
+                        # 未显式保存前只记为待保存值，不立即改变列表筛选状态
+                        self._pending_usable[iid] = bool(rec['usable'])
+                    if rec.get('corrected'):
+                        self._pending_corrected.add(iid)
                     anns = rec.get('annotations')
                     if isinstance(anns, list):
                         changed[iid] = anns
@@ -483,6 +485,11 @@ class State:
             if not self._pending_ids:
                 self._clear_journal_locked()
                 return False
+            for iid, val in self._pending_usable.items():
+                im = self.by_id.get(iid)
+                if im is not None:
+                    im['usable'] = bool(val)
+            self._pending_usable.clear()
             for iid in self._pending_corrected:
                 im = self.by_id.get(iid)
                 if im is not None:
@@ -605,10 +612,17 @@ class State:
         打开数据集、刷新页面或全量推理完成后调用；只对 GT 框变化或尚未
         验证过的图片重算，避免每次都全量读取预测缓存。
         """
+        with self.lock:
+            return self._refresh_verification_flags_locked(force, retry_missing)
+
+    def _refresh_verification_flags_locked(self, force=False, retry_missing=False):
         cache_verified = face_flags.cache_is_verified(self.ann_path)
         to_compute = []
         changed_empty = False
         for i, im in enumerate(self.images):
+            if im['id'] in self._pending_ids:
+                # 有未保存修改的图片：筛选标记保持旧值，等按 S 显式保存后再更新
+                continue
             anns = self.anns_by_img.get(im['id']) or []
             sig = _verification_sig(anns)
             entry = self.flags_by_img.get(im['id'])
@@ -733,7 +747,8 @@ class State:
                                 bbox=[x, y, x + w, y + h], points=points,
                                 flags=af))
         return dict(width=im['width'], height=im['height'], objects=objects,
-                    usable=bool(im.get('usable', True)),
+                    usable=bool(self._pending_usable.get(
+                        im['id'], im.get('usable', True))),
                     corrected=bool(im.get('corrected', False)),
                     flags=self._image_flags(im['id']))
 
@@ -743,8 +758,8 @@ class State:
         if im is None:
             raise ValueError('unknown image: %s' % name)
         image_id = im['id']
-        if 'usable' in payload:
-            im['usable'] = bool(payload['usable'])
+
+        # 第一阶段：锁内解析并更新内存中的标注与待保存状态（不做模型推理）
         with self.lock:
             old = self.anns_by_img.get(image_id, [])
             old_sig = _ann_signature(old)
@@ -776,38 +791,86 @@ class State:
             gt_changed = _ann_signature(new_list) != old_sig
             if gt_changed:
                 self._pending_corrected.add(image_id)
+            if 'usable' in payload:
+                # 未显式保存前只记为待保存值，不立即改变列表筛选状态
+                self._pending_usable[image_id] = bool(payload['usable'])
+            cur_usable = self._pending_usable.get(
+                image_id, bool(im.get('usable', True)))
             # 立即让 /api/list 缓存失效，避免保存/刷新并发时读到旧列表
             self._list_json = None
 
+            jobs = []
+            pending_usable = {}
+            pending_corrected = set()
             if flush:
-                # 显式保存：只有点击保存时，才为当前图以及所有已缓存修改的
-                # 图片重新计算筛选标记，然后一次性写入 COCO JSON。
-                pending = set(self._pending_ids) | {image_id}
-                for iid in pending:
+                # 显式保存：取出所有待保存图片的快照，稍后在锁外计算筛选标记
+                pending_ids = set(self._pending_ids) | {image_id}
+                for iid in pending_ids:
+                    self._pending_ids.discard(iid)
                     im_i = self.by_id.get(iid)
                     if im_i is None:
                         continue
-                    self._recompute_verification_for(
-                        iid, self.anns_by_img.get(iid, []), im_i)
-                for iid in self._pending_corrected:
-                    im_i = self.by_id.get(iid)
-                    if im_i is not None:
-                        im_i['corrected'] = True
-                self._write_coco_locked()
-                self._pending_ids.clear()
+                    jobs.append((iid, list(self.anns_by_img.get(iid, [])),
+                                 im_i))
+                pending_usable = dict(self._pending_usable)
+                self._pending_usable.clear()
+                pending_corrected = set(self._pending_corrected)
                 self._pending_corrected.clear()
-                self._clear_journal_locked()
-                flushed = True
             else:
                 # 快速保存：只更新内存 + 追加小 journal，不改筛选标记；
                 # 点击保存（S）后才更新筛选并写入 JSON。
                 self._append_journal_locked(
-                    name, im.get('usable', True), new_list,
+                    name, cur_usable, new_list,
                     bool(im.get('corrected', False)) or
                     image_id in self._pending_corrected)
                 self._pending_ids.add(image_id)
                 flushed = False
-            self._list_json = None
+
+        if flush:
+            # 第二阶段：模型验证可能较慢，放在锁外执行，避免阻塞其他请求
+            results = []
+            for iid, anns_i, im_i in jobs:
+                results.append((iid, anns_i,
+                                self._compute_verification(iid, anns_i, im_i)))
+            # 第三阶段：锁内应用结果并一次性写入 COCO JSON
+            with self.lock:
+                applied = False
+                for iid, anns_i, res in results:
+                    if res is None:
+                        continue
+                    # 计算期间该图若又被修改，跳过本次结果，等下次保存再算
+                    if _verification_sig(self.anns_by_img.get(iid, [])) != \
+                            _verification_sig(anns_i):
+                        continue
+                    new_fl, incomplete, wrong_map, pred_ok = res
+                    self.flags_by_img[iid] = new_fl
+                    face_flags.set_incomplete_override(
+                        self.ann_path, iid, bool(incomplete))
+                    if pred_ok:
+                        face_flags.set_wrong_overrides(
+                            self.ann_path, iid, wrong_map)
+                    applied = True
+                if applied:
+                    face_flags.save_flags_cache(
+                        self.ann_path, self.flags_by_img, verified=True)
+                for iid, uv in pending_usable.items():
+                    if iid in self._pending_usable:
+                        continue        # 期间又有更新的修改，留给下次保存
+                    im_i = self.by_id.get(iid)
+                    if im_i is not None:
+                        im_i['usable'] = bool(uv)
+                for iid in pending_corrected:
+                    im_i = self.by_id.get(iid)
+                    if im_i is not None:
+                        im_i['corrected'] = True
+                # 若计算期间没有新的快速保存写入 journal，则清空 journal
+                if not self._pending_ids:
+                    self._clear_journal_locked()
+                self._write_coco_locked()
+                self._list_json = None
+                flushed = True
+
+        with self.lock:
             return dict(objects=len(new_list),
                         ann_ids=[a.get('id') for a in new_list],
                         flags=self._image_flags(image_id),
@@ -816,8 +879,8 @@ class State:
                         flushed=flushed,
                         corrected=bool(im.get('corrected', False)))
 
-    def _recompute_verification_for(self, image_id, new_list, im):
-        """重新计算一张图的筛选标记（仅在显式保存时调用）。"""
+    def _compute_verification(self, image_id, new_list, im):
+        """计算一张图的筛选标记，不修改共享状态（模型验证可能较慢）。"""
         name = im.get('file_name')
         old_entry = self.flags_by_img.get(image_id) or {}
         old_incomplete = bool(
@@ -881,19 +944,13 @@ class State:
             new_fl['flags']['wrong'] = bool(any(wrong_map.values()))
             if pred_ok:
                 new_fl['verif_sig'] = _verification_sig(new_list)
-            self.flags_by_img[image_id] = new_fl
-            face_flags.set_incomplete_override(
-                self.ann_path, image_id, bool(incomplete))
-            if pred_ok:
-                face_flags.set_wrong_overrides(
-                    self.ann_path, image_id, wrong_map)
         except Exception:
-            pass
+            return None
         try:
             predictor.disk_delete_metric(name, self.ann_path)
         except Exception:
             pass
-
+        return new_fl, bool(incomplete), wrong_map, pred_ok
 
 def browse_dir(path_str):
     """列出目录下的子文件夹和标注候选文件（.json/.txt）。"""

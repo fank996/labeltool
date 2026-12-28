@@ -513,11 +513,11 @@ async function api(url, opts) {
   return r.json();
 }
 
-async function loadList() {
+async function loadList(resetFilters) {
   images = await api('/api/list');
-  initSizeRangeLimits();
+  if (resetFilters) initSizeRangeLimits();
   recomputeVisible();
-  renderList(true);
+  renderList(resetFilters === true);
 }
 
 function fmtRangeVal(prefix, v) {
@@ -1774,7 +1774,7 @@ function flagText(flags) {
   return parts.length ? parts.join(' / ') : '无';
 }
 function updateStatus() {
-  if (!images.length) return;
+  if (!images.length || !images[idx]) return;
   const extra = sel >= 0 ? ('  选中 #' + sel + (selKp >= 0 ? ' 点' + selKp : '')) : '';
   const usable = document.getElementById('usable').checked;
   const imFlags = images[idx].flags || {};
@@ -2127,8 +2127,21 @@ async function save(flush) {
     }
     if (r.pending !== undefined) pendingSaves = r.pending;
     if (flush) {
-      // 刷新列表：其他已缓存修改的图片也在保存时一起更新筛选标记
-      await loadList();
+      // 刷新列表：其他已缓存修改的图片也在保存时一起更新筛选标记；
+      // 保留当前筛选条件（如面积占比）和列表滚动位置。
+      await loadList(false);
+      const ni = images.findIndex(im => im.name === savedName);
+      if (ni >= 0) {
+        idx = ni;
+        renderList(false);
+      } else if (images.length) {
+        // hide_empty 数据集（如 COCO-WholeBody）下，图片可能因无标注从列表消失
+        idx = Math.max(0, Math.min(idx, images.length - 1));
+        await loadImage(idx);
+      } else {
+        idx = 0; objects = []; sel = -1; selKp = -1; img = null;
+        draw(); renderAnns(); renderList(); updateStatus();
+      }
     } else {
       recomputeVisible();
       renderList();
@@ -2381,7 +2394,7 @@ async function openRegistry(datasetName, splitName, annPath) {
     if (r.warning) alert('提示: ' + r.warning);
     resetAfterOpen(r.info);
     renderJsonSelect(datasetName, splitName, r.info.ann);
-    await loadList();
+    await loadList(true);
     await loadImage(0);
     renderAnns(); draw(); updateStatus();
   } catch (e) {
@@ -2412,7 +2425,7 @@ async function initDatasets() {
   renderJsonSelect(info.dataset, info.split, info.ann);
   setPathInput(document.getElementById('images-path'), info.images);
   updateDatasetInfo(info);
-  await loadList();
+  await loadList(true);
   await loadImage(0);
   renderAnns(); draw(); updateStatus();
 }
@@ -2447,7 +2460,7 @@ async function openDataset() {
   if (!r.ok) { alert(r.error || '打开失败'); return; }
   if (r.warning) alert('提示: ' + r.warning);
   resetAfterOpen(r.info);
-  await loadList();
+  await loadList(true);
   await loadImage(0);
   renderAnns(); draw(); updateStatus();
 }
@@ -2822,16 +2835,16 @@ initPanelResizer(document.getElementById('left-resizer'), 'left');
 initPanelResizer(document.getElementById('right-resizer'), 'right');
 window.addEventListener('resize', () => { resizeCanvas(); draw(); renderVisibleRows(); });
 window.addEventListener('beforeunload', () => {
+  // 关闭/刷新页面时只把当前图未缓存的修改写入服务端缓存（并追加 journal），
+  // 不触发 flush/重算筛选；只有按 S 显式保存才会写入 COCO JSON。
   if (!navigator.sendBeacon) return;
   if (editDirty && img && images.length && images[idx]) {
     const body = {name: images[idx].name, width: img.naturalWidth,
                   height: img.naturalHeight, objects,
                   usable: document.getElementById('usable').checked,
-                  flush: true};
+                  flush: false};
     navigator.sendBeacon('/api/save', new Blob([JSON.stringify(body)],
                                                {type: 'application/json'}));
-  } else if (pendingSaves > 0) {
-    navigator.sendBeacon('/api/flush');
   }
 });
 
